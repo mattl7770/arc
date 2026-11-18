@@ -161,7 +161,10 @@ function freshDb() {
 }
 
 // Fixed "now" so freshness decay + week math are deterministic.
-const NOW = new Date('2026-07-26T18:00:00.000Z');
+// Sunday 26 July, 11:00 on the LOCAL clock — from local parts, not a UTC
+// literal, because the week math is a Monday-start local week: '…T18:00Z' is
+// Sunday only west of UTC−6 and Monday morning in Auckland.
+const NOW = new Date(2026, 6, 26, 11, 0, 0);
 /**
  * Log a session whose created_at we control (freshness keys on created_at).
  * `away` (0055) is additive and defaults to undefined, i.e. home — which is

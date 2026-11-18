@@ -410,7 +410,10 @@ console.log('7. empty-safe on a fresh database');
 console.log('8. view, edit and delete a past session — and the recompute');
 {
   const { db, raw } = freshDb();
-  const NOW = new Date('2026-07-26T18:00:00.000Z');
+  // Sunday 26 July, 11:00 on the LOCAL clock. Built from local parts, not a UTC
+  // literal: the code reads it as a local day and a Monday-start local week, so
+  // '…T18:00Z' was Sunday only west of UTC−6 — in Auckland it is Monday morning.
+  const NOW = new Date(2026, 6, 26, 11, 0, 0);
   const set = (exerciseId, exercise, reps) => ({ exercise, exerciseId, reps, weightKg: 70 });
   const id = logWorkout(db, { date: '2026-07-26', kind: 'strength' }, [
     set('lat-pulldown', 'Lat Pulldown', 10),

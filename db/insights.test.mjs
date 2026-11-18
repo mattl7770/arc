@@ -81,7 +81,13 @@ const seedWeight = (raw, daysAgo, kg) =>
     .prepare(
       `INSERT INTO body_metrics (id, measured_at, weight_kg, source) VALUES (?, ?, ?, 'manual')`
     )
-    .run(uid(), `${isoDaysAgo(NOW, daysAgo)}T08:00:00.000Z`, kg);
+    // 08:00 LOCAL on that local day. A literal 'T08:00Z' falls on the day
+    // BEFORE west of UTC−8, which made the weight gap one day too long there.
+    .run(uid(), localEight(isoDaysAgo(NOW, daysAgo)), kg);
+const localEight = (ymd) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d, 8, 0, 0).toISOString();
+};
 
 const seedMeal = (raw, daysAgo, protein) =>
   raw

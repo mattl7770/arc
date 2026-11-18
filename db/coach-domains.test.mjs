@@ -1075,7 +1075,9 @@ console.log('4d. removal: parity with the screens, behind a card that names what
     appointments: addAppointment(db, {
       title: 'Annual physical',
       provider: 'Dr Reyes',
-      scheduledAt: '2026-10-01T16:00:00.000Z',
+      // 1 Oct 09:00 local: the card prints the LOCAL date, so a UTC literal
+      // ('…T16:00Z') reads as 2 Oct anywhere east of UTC+8.
+      scheduledAt: new Date(2026, 9, 1, 9, 0).toISOString(),
     }),
     muscle_anchors: (setMuscleAnchor(db, 'chest', 70), 'chest'),
   };
@@ -1089,7 +1091,7 @@ console.log('4d. removal: parity with the screens, behind a card that names what
       'Delete screening "Colonoscopy" — every 120 months · next due 2026-01-01 · ' +
       'last done 2016-01-01 · its appointments stay',
     appointments:
-      `Delete appointment "Annual physical" — 2026-10-01 ${clockFromISO('2026-10-01T16:00:00.000Z')}` +
+      `Delete appointment "Annual physical" — 2026-10-01 ${clockFromISO(new Date(2026, 9, 1, 9, 0).toISOString())}` +
       ' · with Dr Reyes · scheduled',
     // Slop pass 4 (docs/ai-slop-candidates-2026-09.md §11.E): "the engine" is
     // the code's word for the training model, never the card reader's. The
