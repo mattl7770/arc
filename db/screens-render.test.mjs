@@ -10610,7 +10610,9 @@ console.log('\n47. 2026-10-21 — Settings › Garmin, its row, the HRV cell, th
     lastSyncedAt: at,
     lastAttemptAt: at,
     status: 'ok',
-    keyExpiresAt: '2027-01-19T12:00:00.000Z',
+    // Local noon: the screen prints the LOCAL date, and '…T12:00Z' is 20 Jan
+    // in Auckland (UTC+13 in January).
+    keyExpiresAt: new Date(2027, 0, 19, 12, 0).toISOString(),
     backfill: {},
     skipped: [],
   });
