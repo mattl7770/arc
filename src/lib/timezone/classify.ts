@@ -22,11 +22,15 @@
  * ## What ARC can know, and what it cannot
  *
  * `Intl.DateTimeFormat().resolvedOptions().timeZone` would give the IANA zone
- * id. Hermes has no `Intl` (readiness.ts hand-rolls thousands separators for
- * the same reason) and `expo-localization` is not a dependency. So **ARC can
- * know the offset and never the zone name**: the copy says *"UTC−8 → UTC+1"*
- * and never *"America/Los_Angeles → Europe/London"*. That is a constraint, and
- * it is also the honest line — the offset is what actually moved the day.
+ * id. This file was written on the belief that Hermes has no `Intl`. That is
+ * out of date for iOS: React Native 0.86's Hermes build scripts compile it in
+ * (`-DHERMES_ENABLE_INTL=true` in node_modules/react-native/sdks/hermes-engine/
+ * utils/build-apple-framework.sh and build-hermes-xcode.sh), and region.ts
+ * already reads the zone id through a guarded call. It is still unproven on
+ * the owner's phone, so **nothing here depends on it**: the classifier reasons
+ * in offsets, and the copy says *"UTC−8 → UTC+1"*, never a zone name. The one
+ * place that does use `Intl` is choosing a home in Settings (homes.ts), which
+ * asks it once, at the moment of choosing, and stores the answer as offsets.
  *
  * It follows that ARC also cannot know a flight from a Settings change. The
  * copy therefore says *"Timezone changed"*, never *"You travelled"* — the same
@@ -156,6 +160,20 @@ export function classifyOffsetChange(input: OffsetChangeInput): OffsetChange {
       : [fromLocalDate, toLocalDate].sort();
 
   return { kind: isDst ? 'dst' : 'travel', fromLocalDate, toLocalDate, markedDays };
+}
+
+/**
+ * Below this many minutes of shift, a zone change is **noted only** (owner,
+ * round 4 T3): the record and Home still state it, and nothing else reacts. No
+ * pacing is withheld, no mission row is excused, no baseline loses the day, no
+ * trip opens, and the Coach is not woken for it. An hour or two of clock is a
+ * day that fits the plan; three hours or more is the "as now" side of the line.
+ */
+export const NOTED_ONLY_SHIFT_MIN = 180;
+
+/** Is this change big enough to act on (3 hours or more, either way)? */
+export function isActionableShift(fromMinutes: number, toMinutes: number): boolean {
+  return Math.abs(toMinutes - fromMinutes) >= NOTED_ONLY_SHIFT_MIN;
 }
 
 /** Is this a storable offset (the 0053 CHECK, asked before the insert)? */

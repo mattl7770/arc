@@ -2,13 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
-import {
-  dayParts,
-  forwardCursor,
-  nextDayRollover,
-  todayISODate,
-  type DayParts,
-} from '@/lib/db/date';
+import { dayParts, nextDayRollover, todayISODate, type DayParts } from '@/lib/db/date';
 
 /**
  * Slack added to the rollover timer, so it fires just PAST the boundary rather
@@ -35,15 +29,20 @@ const ROLLOVER_SLACK_MS = 1_000;
  *  - when the screen regains focus — which is how a change to "Day starts at"
  *    in Settings reaches the header on the way back.
  *
- * Forward-only, like the mission's own cursor (src/hooks/use-today-mission.ts):
- * a westbound flight over the date line rolls the clock back, and the header
- * must not run backwards past the day the mission under it is still writing to.
+ * **It follows the phone, in both directions** (owner, round 4 T1). This used
+ * to be forward-only, so after a westbound flight (Auckland to Los Angeles) the
+ * header kept naming the Auckland date until Los Angeles caught up, while Eat,
+ * which reads `todayISODate()` fresh, had already moved back a day. The mission
+ * under it follows the phone the same way (use-today-mission.ts), so the two
+ * still agree. The persisted run-once cursors (the Coach pass, the weekly
+ * review, the backup throttle) keep `forwardCursor`: they answer "has this
+ * already run", not "what day is it".
  */
 export function useLogicalToday(): DayParts {
   const [date, setDate] = useState(() => todayISODate());
 
   const refresh = useCallback(() => {
-    setDate((prev) => forwardCursor(prev, todayISODate()));
+    setDate(todayISODate());
   }, []);
 
   useEffect(() => {

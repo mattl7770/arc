@@ -17,10 +17,7 @@
  */
 import type { Database } from '@/lib/db/database';
 import { dayStartMinutes, getDayStartsAt, shiftISODate, todayISODate } from '@/lib/db/date';
-import {
-  currentTrip,
-  isTimezoneChangedDay as timezoneChangedDayOnRecord,
-} from '@/lib/db/repositories/day-meta';
+import { currentTrip, isPacingWithheldDay } from '@/lib/db/repositories/day-meta';
 import { formatUtcOffset } from '@/lib/timezone/classify';
 import { baselineExclusionsIn, hasExclusionSource } from './baseline-exclusions';
 import {
@@ -761,9 +758,13 @@ function proteinClause(
  * observer so there is no `kind` column for a reader to forget to filter. This
  * export is kept as the seam the verdict was written against — one name, and
  * the answer comes from the record.
+ *
+ * Round 4 narrowed the answer (T2, T3): the pace is withheld only on the day
+ * the change ARRIVED in, and only for a shift of three hours or more. The day
+ * that was left keeps its grade; see `isPacingWithheldDay`.
  */
 export function isTimezoneChangedDay(db: Database, date: string): boolean {
-  return timezoneChangedDayOnRecord(db, date);
+  return isPacingWithheldDay(db, date);
 }
 
 /** No day is excluded — the shared empty set, so the common path allocates none. */

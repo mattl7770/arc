@@ -37,8 +37,8 @@ import type { MissionItem } from '@/types/home';
  * ## Why it is a pushed screen and not Home
  *
  * Home answers one question — *what should I do right now* — and every section
- * on it is about now (CLAUDE.md §5). Its mission is also a forward-clamped
- * write target that must not move (`src/hooks/use-today-mission.ts`). So the
+ * on it is about now (CLAUDE.md §5). Its mission is the phone's logical today
+ * and nothing else (`src/hooks/use-today-mission.ts`). So the
  * day picker lives here, reached by a quiet label-voice `PLAN ›` beside
  * `PROTOCOLS ›` under the mission block. Owner's call, 2026-09-19, question 1
  * option (a).

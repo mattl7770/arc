@@ -18,7 +18,7 @@ import {
   todayTotals,
   type DayIntakePoint,
 } from '@/lib/db/repositories/nutrition';
-import { isTimezoneChangedDay } from '@/lib/db/repositories/day-meta';
+import { isPacingWithheldDay } from '@/lib/db/repositories/day-meta';
 import { checkedGroceryCount, openGroceryLineCount } from '@/lib/db/repositories/grocery';
 import {
   pendingEstimateMealIds,
@@ -97,7 +97,8 @@ export type NutritionDay = {
   direction: GoalDirection;
   /** D4 — today was not 24 hours long, so no bar may grade against a 24-hour
    *  target. The Home pillar withholds its verdict on such a day and these bars
-   *  withhold theirs with it. */
+   *  withhold theirs with it. Since round 4: the arrival day of a 3 h+ change
+   *  only (`isPacingWithheldDay`). */
   timezoneChanged: boolean;
   /**
    * The expected cumulative intake curves the "By the hour" fold draws today
@@ -223,7 +224,7 @@ function readToday(): Omit<NutritionDay, 'reload'> {
     // the same ones Home's nutrition pillar takes (src/lib/home/readiness.ts),
     // so the tab and the pillar are graded off identical inputs.
     direction: getGoalDirection(db),
-    timezoneChanged: isTimezoneChangedDay(db, date),
+    timezoneChanged: isPacingWithheldDay(db, date),
     curves: {
       kcal: learnCurve(history, 'kcal', date, dayStartsAt),
       protein_g: learnCurve(history, 'protein_g', date, dayStartsAt),

@@ -31,6 +31,9 @@
 import { daysBetween } from '@/lib/protocols/cadence';
 import { shiftISODate } from '@/lib/db/date';
 
+import { isActionableShift } from './classify';
+import { arrivesAtAnyHome, type HomePair } from './homes';
+
 /**
  * How many days somewhere ARC will call a trip before it calls it home.
  *
@@ -226,6 +229,18 @@ function settledCloseFor(latestSeamOn: string): string {
  *
  * `H` re-seating after a settled trip needs no code: the next row's
  * `from_offset_min` IS the settled offset, because nothing changed in between.
+ *
+ * ## Two rules from round 4
+ *
+ *   - **A shift under three hours never opens a trip** (T3,
+ *     {@link isActionableShift}). It is noted on the day and nothing more. Inside
+ *     a trip that is already open such a row is still read, as a leg or as the
+ *     way home, because London to Paris on the way back from London is part of
+ *     the journey. (This also retires the Phoenix trap below for any opening
+ *     row: a three-hour move cannot land in a zone whose pair holds home.)
+ *   - **Arriving at a named home is coming home** (T4, homes.ts). Such a row
+ *     closes an open trip and never opens one, so the owner's flight from
+ *     Auckland to Los Angeles is a seam day and then ordinary days.
  */
 export function deriveTrips(input: {
   /** Every row, ordered by `changed_at, rowid`. */
@@ -234,8 +249,11 @@ export function deriveTrips(input: {
   travelWindows: TravelWindow[];
   /** Today, so an open trip does not claim days that have not happened. */
   today: string;
+  /** The homes named in Settings, as offset pairs. Empty when none are. */
+  homes?: readonly HomePair[];
 }): Trip[] {
   const { rows, travelWindows, today } = input;
+  const homes = input.homes ?? [];
   const trips: Trip[] = [];
   let open: OpenTrip | null = null;
 
@@ -273,7 +291,11 @@ export function deriveTrips(input: {
       }
     }
 
+    const homeArrival = arrivesAtAnyHome(row, homes);
+
     if (open === null) {
+      // Noted only, or landing at a home: no trip starts here.
+      if (homeArrival || !isActionableShift(row.from_offset_min, row.to_offset_min)) continue;
       open = {
         openedBy: row.id,
         homeOffsetMin: row.from_offset_min,
@@ -284,7 +306,7 @@ export function deriveTrips(input: {
       continue;
     }
 
-    if (arrivesHome(row, open.homeOffsetMin)) {
+    if (homeArrival || arrivesHome(row, open.homeOffsetMin)) {
       finish(open, departureDay(row), 'return');
       open = null;
       continue;

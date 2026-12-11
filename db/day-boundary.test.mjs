@@ -541,11 +541,10 @@ console.log('\n6. the preference round-trips and keeps its neighbours');
 // ---------------------------------------------------------------------------
 console.log('\n7. the day cursor only ever moves FORWARD');
 {
-  // Three subsystems carry a "last seen day" and compare it to todayISODate().
-  // Two of them hand-patched a westbound-travel guard with a comment; the third
-  // (use-today-mission.ts) made the same comparison WITHOUT one, so the day the
-  // user was looking at could flicker backwards and the next completion could
-  // land on a day he had already finished. `forwardCursor` is the one guard.
+  // The run-once cursors (the Coach pass, the weekly review, the backup
+  // throttle) carry a "last done" marker and compare it to now; `forwardCursor`
+  // is their one guard. Home's mission and header used it too until round 4
+  // (T1), when the owner chose that they follow the phone backwards as well.
 
   // A westbound date-line day, as the device actually experiences it: the wall
   // clock reads 2026-09-15 08:00 in Tokyo, then 2026-09-14 16:00 in Los Angeles
@@ -604,17 +603,18 @@ console.log('\n7. the day cursor only ever moves FORWARD');
     '2026-03-08'
   );
 
-  // And the routing, so the guard cannot be quietly dropped from one of the
-  // three again — which is exactly how use-today-mission.ts came to be missing
-  // it while its two neighbours carried a comment about it.
+  // And the routing, so the guard cannot be quietly dropped from a run-once
+  // cursor. Round 4 (T1, owner) took Home's mission and header OFF this list:
+  // they follow the phone in both directions now (db/timezone.test.mjs §25).
+  // The cursors that remain answer "has this already run", not "what day is it".
   const ROOT = join(import.meta.dirname, '..');
   const missing = [
-    join('src', 'hooks', 'use-today-mission.ts'),
     join('src', 'lib', 'ai', 'pass-schedule.ts'),
+    join('src', 'lib', 'ai', 'weekly-review.ts'),
     join('src', 'lib', 'backup', 'snapshot.ts'),
   ].filter((rel) => !readFileSync(join(ROOT, rel), 'utf8').includes('forwardCursor'));
   missing.length === 0
-    ? ok('all three day-cursor sites route through forwardCursor')
+    ? ok('all three run-once cursor sites route through forwardCursor')
     : bad('a cursor site dropped the guard', missing.join(', '));
 }
 

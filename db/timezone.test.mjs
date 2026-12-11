@@ -79,6 +79,8 @@ import {
   offsetHistory,
   timezoneNotesIn,
   tripsIn,
+  isPacingWithheldDay,
+  arrivedAtHome,
 } from '../src/lib/db/repositories/day-meta.ts';
 import { getActiveMode } from '../src/lib/db/repositories/day-modes.ts';
 import { startStatus } from '../src/lib/db/repositories/statuses.ts';
@@ -103,7 +105,19 @@ import {
 } from '../src/lib/db/repositories/mission.ts';
 import { logMeal, setNutritionTargets } from '../src/lib/db/repositories/nutrition.ts';
 import { createReminder, listActiveReminders } from '../src/lib/db/repositories/reminders.ts';
-import { getTimezoneCursor, setTimezoneCursor } from '../src/lib/db/repositories/user.ts';
+import {
+  getTimezoneCursor,
+  getTimezoneHomes,
+  setTimezoneCursor,
+  setTimezoneHomes,
+} from '../src/lib/db/repositories/user.ts';
+import {
+  arrivesAtHome,
+  homeForZone,
+  matchZones,
+  normalizeHomes,
+} from '../src/lib/timezone/homes.ts';
+import { isActionableShift, NOTED_ONLY_SHIFT_MIN } from '../src/lib/timezone/classify.ts';
 import { upsertWearableRows } from '../src/lib/db/repositories/wearables.ts';
 import { syncReminderNotifications } from '../src/lib/notifications/reminders.ts';
 import { baselineExclusionsIn, hasExclusionSource } from '../src/lib/home/baseline-exclusions.ts';
@@ -899,15 +913,17 @@ console.log('\n12. the 0053 schema itself');
 const LONDON_WINTER = 0;
 const LONDON_SUMMER = 60;
 const PARIS_SUMMER = 120;
-const CHICAGO_WINTER = -360;
-const CHICAGO_SUMMER = -300;
+// New York, not Chicago (round 4 T3): Chicago is two hours from Los Angeles,
+// and a shift under three hours no longer opens a trip at all.
+const NEW_YORK_WINTER = -300;
+const NEW_YORK_SUMMER = -240;
 const PHOENIX = -420; // …all year. Arizona does not observe DST, and that matters below.
 
 /** The probe pairs those zones would have returned at the arrival instant. */
 const PAIR_LONDON = [LONDON_WINTER, LONDON_SUMMER];
 const PAIR_PARIS = [LONDON_SUMMER, PARIS_SUMMER];
 const PAIR_LA = [UTC_MINUS_8, UTC_MINUS_7];
-const PAIR_CHICAGO = [CHICAGO_WINTER, CHICAGO_SUMMER];
+const PAIR_NEW_YORK = [NEW_YORK_WINTER, NEW_YORK_SUMMER];
 const PAIR_PHOENIX = [PHOENIX, PHOENIX]; // jan === jul: no DST, so equality is the whole test.
 
 let seamSeq = 0;
@@ -1011,8 +1027,8 @@ console.log('\n13. trips — the run of days between two seams, and how it close
     eq('… three weeks after the last seam, not on the return', oldTrips[0].closedOn, '2026-04-11');
   }
 
-  // (d) LA → CHICAGO STAYS OPEN, AND THE ANSWER DOES NOT MOVE WITH THE READER.
-  // Chicago's pair is {−360, −300} and home is −480, so neither test matches.
+  // (d) LA → NEW YORK STAYS OPEN, AND THE ANSWER DOES NOT MOVE WITH THE READER.
+  // New York's pair is {−300, −240} and home is −480, so neither test matches.
   // The point of the case is the SECOND assertion: the same rows through the
   // pure derivation, with no database, no clock and no zone, give the same trip.
   {
@@ -1020,8 +1036,8 @@ console.log('\n13. trips — the run of days between two seams, and how it close
     const rowId = seedSeam(db, {
       day: '2026-09-12',
       from: UTC_MINUS_8,
-      to: CHICAGO_WINTER,
-      pair: PAIR_CHICAGO,
+      to: NEW_YORK_WINTER,
+      pair: PAIR_NEW_YORK,
     });
     const trips = allTrips(db, '2026-09-20');
     eq('a domestic hop with no way home in its pair stays open', trips[0].closedOn, null);
@@ -1032,11 +1048,11 @@ console.log('\n13. trips — the run of days between two seams, and how it close
         {
           id: rowId,
           from_offset_min: UTC_MINUS_8,
-          to_offset_min: CHICAGO_WINTER,
+          to_offset_min: NEW_YORK_WINTER,
           from_local_date: '2026-09-12',
           to_local_date: '2026-09-12',
-          zone_jan_offset_min: CHICAGO_WINTER,
-          zone_jul_offset_min: CHICAGO_SUMMER,
+          zone_jan_offset_min: NEW_YORK_WINTER,
+          zone_jul_offset_min: NEW_YORK_SUMMER,
         },
       ],
       travelWindows: [],
@@ -1094,8 +1110,20 @@ console.log('\n13. trips — the run of days between two seams, and how it close
   {
     const { db } = freshDb();
     seedSeam(db, { day: '2026-01-05', from: UTC_MINUS_8, to: LONDON_WINTER, pair: PAIR_LONDON });
-    seedSeam(db, { day: '2026-06-01', from: LONDON_SUMMER, to: PARIS_SUMMER, pair: PAIR_PARIS });
-    seedSeam(db, { day: '2026-06-05', from: PARIS_SUMMER, to: LONDON_SUMMER, pair: PAIR_LONDON });
+    // New York rather than Paris since round 4 (T3): London → Paris is one hour
+    // and no longer opens a trip.
+    seedSeam(db, {
+      day: '2026-06-01',
+      from: LONDON_SUMMER,
+      to: NEW_YORK_SUMMER,
+      pair: PAIR_NEW_YORK,
+    });
+    seedSeam(db, {
+      day: '2026-06-05',
+      from: NEW_YORK_SUMMER,
+      to: LONDON_SUMMER,
+      pair: PAIR_LONDON,
+    });
     const trips = allTrips(db, '2026-06-30');
     eq('the move settles rather than swallowing every later trip', trips[0].closedBy, 'settled');
     eq('the trip from the new city is its own', trips.length, 2);
@@ -1186,34 +1214,30 @@ console.log('\n13. trips — the run of days between two seams, and how it close
       : bad('windowed away days', JSON.stringify([...days]));
   }
 
-  // (l) THE CLOSE RULE, PROVED AGAINST ITS OWN OUTBOUND LEG.
+  // (l) THE PHOENIX TRAP, RETIRED BY THE THREE-HOUR FLOOR (round 4 T3).
   //
-  // This is the assertion the seasonal leniency exists to survive. Phoenix does
-  // not observe DST, so a trip that leaves it has home = −420; Los Angeles in
-  // winter is −480 and its pair is {−480, −420}, which CONTAINS that home
-  // offset. Tested as a close, the outbound flight would shut the trip it just
-  // opened and no day of the journey would ever be away.
+  // Phoenix does not observe DST, so a trip that leaves it has home = −420; Los
+  // Angeles in winter is −480 and its pair is {−480, −420}, which CONTAINS that
+  // home offset. Tested as a close, the outbound flight would shut the trip it
+  // had just opened. Before round 4 the walk survived that by never testing the
+  // opening row as its close. Now the one-hour hop opens no trip at all, and no
+  // shift of three hours or more can land in a pair that holds its home.
   {
     const { db } = freshDb();
     seedSeam(db, { day: '2026-01-10', from: PHOENIX, to: UTC_MINUS_8, pair: PAIR_LA });
     PAIR_LA.includes(PHOENIX)
       ? ok('the outbound row’s own arrival pair CONTAINS the home offset — the trap is live')
       : bad('the fixture does not reproduce the trap', JSON.stringify(PAIR_LA));
-    const trips = allTrips(db, '2026-01-20');
+    eq('…and a one-hour hop opens no trip to fall into it', allTrips(db, '2026-01-20').length, 0);
+    eq('… so no day after it is away', awayDaysIn(db, '2026-01-01', '2026-01-20').size, 0);
     eq(
-      '…and the trip is open anyway: the opening row is never its own close',
-      trips[0].closedOn,
-      null
+      '… and the return hop opens none either',
+      (() => {
+        seedSeam(db, { day: '2026-01-20', from: UTC_MINUS_8, to: PHOENIX, pair: PAIR_PHOENIX });
+        return allTrips(db, '2026-01-25').length;
+      })(),
+      0
     );
-    eq('… so the days since are away', trips[0].awayDays.length, 10);
-    eq('… against Phoenix, the offset it left', trips[0].homeOffsetMin, PHOENIX);
-
-    // The return does close it, on plain equality, because Phoenix's pair
-    // degenerates to a single value and the leniency has nothing to add.
-    seedSeam(db, { day: '2026-01-20', from: UTC_MINUS_8, to: PHOENIX, pair: PAIR_PHOENIX });
-    const closed = allTrips(db, '2026-01-25');
-    eq('the return closes it on exact equality', closed[0].closedBy, 'return');
-    eq('… on the 20th', closed[0].closedOn, '2026-01-20');
   }
 
   // (m) A SEAM THAT CROSSED THE DAY BOUNDARY. The trip's bounds are the ARRIVAL
@@ -2054,6 +2078,224 @@ console.log('\n24. the Coach’s nudges ride the same two seam behaviours (0064)
     );
     eq('… and its row is left alone, not cancelled', id && getNudge(db, id)?.status, 'pending');
   }
+}
+
+// ===========================================================================
+// ROUND 4 — T1 to T4 (2026-12-11). The rows are seeded, so nothing below reads
+// the host's zone; the one Intl read (homeForZone) names its zone explicitly.
+// ===========================================================================
+
+const NZ_SUMMER = 780; // Pacific/Auckland in January (its DST)
+const NZ_WINTER = 720; // …and in July
+const PAIR_NZ = [NZ_SUMMER, NZ_WINTER];
+
+// ---------------------------------------------------------------------------
+console.log('\n25. T1: Home follows the phone — no forward clamp on the header or the mission');
+{
+  const ROOT = new URL('..', import.meta.url);
+  for (const rel of ['src/hooks/use-logical-today.ts', 'src/hooks/use-today-mission.ts']) {
+    const code = readFileSync(new URL(rel, ROOT), 'utf8')
+      .split('\n')
+      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+      .join('\n');
+    !code.includes('forwardCursor(')
+      ? ok(`${rel} reads todayISODate() as it is, in either direction`)
+      : bad(`${rel} still clamps the day forward`);
+  }
+  // The run-once cursors keep the clamp: they answer "has this run", not "what day is it".
+  for (const rel of ['src/lib/ai/pass-schedule.ts', 'src/lib/ai/weekly-review.ts']) {
+    readFileSync(new URL(rel, ROOT), 'utf8').includes('forwardCursor(')
+      ? ok(`${rel} keeps its forward-only run cursor`)
+      : bad(`${rel} lost its run cursor guard`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n26. T2: pacing is withheld on the day the change arrived in, and only there');
+{
+  const { db } = freshDb();
+  // Auckland → Los Angeles over the boundary: the from day (Auckland's 12th) is
+  // behind him, the to day (LA's 11th) is the one being lived.
+  seedSeam(db, {
+    day: '2026-12-11',
+    fromDay: '2026-12-12',
+    toDay: '2026-12-11',
+    from: NZ_SUMMER,
+    to: UTC_MINUS_8,
+    pair: PAIR_LA,
+  });
+  eq('the day being lived loses its pace', isPacingWithheldDay(db, '2026-12-11'), true);
+  eq('the day that was left keeps it', isPacingWithheldDay(db, '2026-12-12'), false);
+  eq('… though both are still marked seam days', isTimezoneChangedDay(db, '2026-12-12'), true);
+  eq(
+    '… and both are excused and out of the baselines',
+    timezoneChangedDaysIn(db, '2026-12-10', '2026-12-13').size,
+    2
+  );
+
+  // End to end through Home's nutrition pillar. Instants built from local parts.
+  setNutritionTargets(db, { effective_date: '2026-12-01', kcal: 2300, protein_g: 180 });
+  logMeal(db, { date: '2026-12-12', time: '20:00', name: 'Dinner', kcal: 3220, protein_g: 180 });
+  logMeal(db, { date: '2026-12-11', time: '20:00', name: 'Dinner', kcal: 3220, protein_g: 180 });
+  const left = deriveReadiness(db, '2026-12-12', { now: new Date(2026, 11, 12, 21, 0) });
+  eq(
+    'Home grades the day that was left',
+    left.pillars.find((p) => p.label === 'Nutrition').level,
+    'poor'
+  );
+  const lived = deriveReadiness(db, '2026-12-11', { now: new Date(2026, 11, 11, 21, 0) });
+  eq(
+    '… and withholds the grade on the day being lived',
+    lived.pillars.find((p) => p.label === 'Nutrition').level,
+    'unknown'
+  );
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n27. T3: under three hours of shift is noted only');
+{
+  eq('the floor is three hours', NOTED_ONLY_SHIFT_MIN, 180);
+  eq('two hours is under it', isActionableShift(UTC_MINUS_8, UTC_MINUS_8 + 120), false);
+  eq('three hours is on it', isActionableShift(UTC_MINUS_8, UTC_MINUS_8 + 180), true);
+  eq('direction does not matter', isActionableShift(UTC_MINUS_8 + 180, UTC_MINUS_8), true);
+
+  const { db } = freshDb();
+  // Two hours east of Los Angeles winter.
+  const DAY = '2026-03-10';
+  seedSeam(db, { day: DAY, from: UTC_MINUS_8, to: -360, pair: [-360, -300] });
+  eq('no pacing withheld', isPacingWithheldDay(db, DAY), false);
+  eq('not a marked day for the excuses and baselines', isTimezoneChangedDay(db, DAY), false);
+  eq('… nothing in the window', timezoneChangedDaysIn(db, '2026-03-01', '2026-03-31').size, 0);
+  eq('no trip', allTrips(db, '2026-03-30').length, 0);
+  eq('no away days', awayDaysIn(db, '2026-03-01', '2026-03-30').size, 0);
+  eq(
+    'but the record still says it',
+    timezoneNotesIn(db, DAY, DAY).get(DAY),
+    'Timezone changed (UTC−8 → UTC−6)'
+  );
+  eq(
+    '… and so does Home, on the day',
+    timezoneHomeLine(db, DAY),
+    'Timezone changed (UTC−8 → UTC−6). Today is 22 hours long.'
+  );
+  eq(
+    'it does not wake the Coach',
+    currentSignals(db, new Date(2026, 2, 10, 13, 0)).filter((id) => id.startsWith('timezone'))
+      .length,
+    0
+  );
+  const context = buildTurnContext(db, new Date(2026, 2, 10, 9, 0));
+  const line = context.split('\n').find((l) => l.startsWith('Timezone:'));
+  line && !line.includes('excluded from baselines')
+    ? ok('the Coach is told, without a baseline clause that is no longer true')
+    : bad('small-shift Coach line', String(line));
+
+  // Excused rows: a small shift forgives nothing.
+  const log = getOrCreateDailyLog(db, DAY);
+  insertMissionItem(db, log.id, 'habit', {
+    id: '',
+    title: 'Zone 2',
+    status: 'skipped',
+    category: 'Routine',
+  });
+  const point = missionDailySeries(db, 14, '2026-03-15').find((p) => p.date === DAY);
+  eq('its skip is still a skip', point.excused, 0);
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n28. T4: two homes, and arriving at either is coming home');
+{
+  // homeForZone asks Intl about a NAMED zone, so it answers the same under any TZ.
+  const auckland = homeForZone('Pacific/Auckland', 2026);
+  const losAngeles = homeForZone('America/Los_Angeles', 2026);
+  auckland && auckland.janOffsetMin === NZ_SUMMER && auckland.julOffsetMin === NZ_WINTER
+    ? ok('Pacific/Auckland measures {+780, +720}')
+    : bad('Auckland offsets', JSON.stringify(auckland));
+  losAngeles && losAngeles.janOffsetMin === UTC_MINUS_8 && losAngeles.julOffsetMin === UTC_MINUS_7
+    ? ok('America/Los_Angeles measures {−480, −420}')
+    : bad('LA offsets', JSON.stringify(losAngeles));
+  eq('an unknown zone measures nothing', homeForZone('Nowhere/Atlantis', 2026), null);
+  eq(
+    'the picker finds by city, underscore read as a space',
+    matchZones(['America/Los_Angeles', 'Europe/London'], 'los ang')[0],
+    'America/Los_Angeles'
+  );
+  eq('an empty search lists nothing', matchZones(['Europe/London'], '').length, 0);
+
+  // Stored as offsets, normalised.
+  const { db } = freshDb();
+  eq('no homes by default', getTimezoneHomes(db).length, 0);
+  setTimezoneHomes(db, [
+    auckland,
+    losAngeles,
+    { zone: 'Europe/London', janOffsetMin: 0, julOffsetMin: 60 },
+  ]);
+  eq('at most two are kept', getTimezoneHomes(db).length, 2);
+  eq('… and survive a read', getTimezoneHomes(db)[1].zone, 'America/Los_Angeles');
+  eq('junk reads as none', normalizeHomes([{ zone: 'X', janOffsetMin: 'a' }, null, 5]).length, 0);
+  eq('a duplicate zone is dropped', normalizeHomes([auckland, auckland]).length, 1);
+  setTimezoneCursor(db, UTC_MINUS_8);
+  eq('the cursor and the homes share a section without clobbering', getTimezoneHomes(db).length, 2);
+
+  // The pair match: LA's pair is LA; Phoenix sharing −420 is not.
+  eq(
+    'a row with LA’s pair arrives at LA',
+    arrivesAtHome(
+      { to_offset_min: -420, zone_jan_offset_min: -480, zone_jul_offset_min: -420 },
+      losAngeles
+    ),
+    true
+  );
+  eq(
+    'Phoenix in summer is not LA',
+    arrivesAtHome(
+      { to_offset_min: -420, zone_jan_offset_min: -420, zone_jul_offset_min: -420 },
+      losAngeles
+    ),
+    false
+  );
+  eq(
+    'a 0053 row with no pair matches on its offset',
+    arrivesAtHome(
+      { to_offset_min: 780, zone_jan_offset_min: null, zone_jul_offset_min: null },
+      auckland
+    ),
+    true
+  );
+
+  // Auckland → LA: a seam, then ordinary days. Then LA → Auckland: the same.
+  const nzToLa = seedSeam(db, {
+    day: '2026-12-01',
+    from: NZ_SUMMER,
+    to: UTC_MINUS_8,
+    pair: PAIR_LA,
+  });
+  eq('the flight to his other home opens no trip', allTrips(db, '2026-12-20').length, 0);
+  eq('… no away days', awayDaysIn(db, '2026-12-01', '2026-12-20').size, 0);
+  eq('… but the flight day is still handled', isTimezoneChangedDay(db, '2026-12-01'), true);
+  eq('… and its pace withheld', isPacingWithheldDay(db, '2026-12-01'), true);
+  eq(
+    'the Coach can see it landed home',
+    arrivedAtHome(db, db.get('SELECT * FROM timezone_changes WHERE id = ?', [nzToLa])),
+    true
+  );
+  seedSeam(db, { day: '2026-12-21', from: UTC_MINUS_8, to: NZ_SUMMER, pair: PAIR_NZ });
+  eq('and the flight back opens none either', allTrips(db, '2027-01-10').length, 0);
+
+  // A trip from one home that comes back to the OTHER is closed by it.
+  const { db: trip } = freshDb();
+  setTimezoneHomes(trip, [auckland, losAngeles]);
+  seedSeam(trip, { day: '2027-02-01', from: NZ_SUMMER, to: 540, pair: [540, 540] }); // Tokyo
+  seedSeam(trip, { day: '2027-02-08', from: 540, to: UTC_MINUS_8, pair: PAIR_LA });
+  const trips = allTrips(trip, '2027-02-28');
+  eq('Auckland → Tokyo is a trip', trips.length, 1);
+  eq('… closed by landing in LA, his other home', trips[0].closedBy, 'return');
+  eq('… with six away days in Tokyo', trips[0].awayDays.length, 6);
+
+  // Without the homes, the same flight was a three-week trip.
+  const { db: before } = freshDb();
+  seedSeam(before, { day: '2026-12-01', from: NZ_SUMMER, to: UTC_MINUS_8, pair: PAIR_LA });
+  eq('control: with no homes named it is still a trip', allTrips(before, '2026-12-20').length, 1);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
