@@ -6,7 +6,7 @@
  * Settings preference), with the unit named so the model never guesses.
  */
 import type { Database } from '@/lib/db/database';
-import { logicalDate, shiftISODate, todayISODate } from '@/lib/db/date';
+import { logicalDate, todayISODate } from '@/lib/db/date';
 import { listTodayEntries } from '@/lib/db/repositories/logs';
 import { completedAheadOf, listMission } from '@/lib/db/repositories/mission';
 import { countActiveMemories, listMemories } from '@/lib/db/repositories/coach-memory';

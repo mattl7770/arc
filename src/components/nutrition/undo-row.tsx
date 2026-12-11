@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Divider } from '@/components/ui/block';
-import { UndoCountdown, UndoFade, useUndoDeadline } from '@/components/ui/undo-countdown';
+import { UndoWindow } from '@/components/ui/undo-countdown';
 import { palette } from '@/constants/theme';
 import type { UndoWords } from '@/lib/nutrition/undo-store';
 
@@ -59,17 +59,15 @@ export function UndoRow({
   /** For an Undo in a screen's own state: drop it when the window ends. */
   onExpire?: () => void;
 }) {
-  const deadline = useUndoDeadline(
-    windowKey ?? `${offer.said}|${offer.figure ?? ''}|${offer.refused ? 'refused' : ''}`,
-    offer.expiresAt,
-    onExpire
-  );
   return (
-    <UndoFade deadline={deadline}>
-      <UndoRowBody offer={offer} onUndo={onUndo} first={first}>
-        <UndoCountdown deadline={deadline} />
-      </UndoRowBody>
-    </UndoFade>
+    <UndoWindow
+      windowKey={
+        windowKey ?? `${offer.said}|${offer.figure ?? ''}|${offer.refused ? 'refused' : ''}`
+      }
+      expiresAt={offer.expiresAt}
+      onExpire={onExpire}>
+      <UndoRowBody offer={offer} onUndo={onUndo} first={first} />
+    </UndoWindow>
   );
 }
 
@@ -83,7 +81,7 @@ export function UndoRowBody({
   offer: UndoWords;
   onUndo: () => void;
   first?: boolean;
-  /** Drawn under the row: the window's line. */
+  /** Drawn under the row. */
   children?: ReactNode;
 }) {
   return (

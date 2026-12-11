@@ -80,10 +80,7 @@ export function useCalendarChoice(
   const [chosen, setChosen] = useState<string[] | null>(() => getCalendarChoice(getDb()));
   const listing = on && access === 'granted';
   useEffect(() => {
-    if (!listing) {
-      setCalendars(null);
-      return;
-    }
+    if (!listing) return;
     let live = true;
     const list = () => {
       void listEventCalendars().then((answer) => {
@@ -107,7 +104,8 @@ export function useCalendarChoice(
     },
     [calendars, chosen]
   );
-  return [calendars, chosen, toggle];
+  // Not listing: no list, whatever was read last (the switch went off).
+  return [listing ? calendars : null, chosen, toggle];
 }
 
 /**

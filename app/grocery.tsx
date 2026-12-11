@@ -7,7 +7,7 @@ import { Block, Divider } from '@/components/ui/block';
 import { Screen } from '@/components/ui/screen';
 import { SectionLabel } from '@/components/ui/section-label';
 import { StackHeader } from '@/components/ui/stack-header';
-import { UndoCountdown, useUndoDeadline } from '@/components/ui/undo-countdown';
+import { UndoWindow } from '@/components/ui/undo-countdown';
 import { palette } from '@/constants/theme';
 import { getDb } from '@/lib/db/client';
 import { UNDO_WINDOW_MS } from '@/lib/nutrition/undo-store';
@@ -715,8 +715,6 @@ function GroceryLine({
         .filter((t): t is string => !!t)
     ),
   ];
-  // The pending window's line (round 4 U1): it starts when the line is checked.
-  const deadline = useUndoDeadline(pending ? `pending:${line.name_norm}` : null);
   return (
     <View>
       <Divider first={first} />
@@ -780,7 +778,9 @@ function GroceryLine({
           </Pressable>
         ) : null}
       </View>
-      {pending ? <UndoCountdown deadline={deadline} /> : null}
+      {/* The pending window's line (round 4 U1): drawn from the check, so it
+          starts when the line does; the commit timer above is the same 8 s. */}
+      {pending ? <UndoWindow windowKey={line.name_norm} fade={false} /> : null}
       {expanded && !pending ? (
         <View>
           <Divider />
