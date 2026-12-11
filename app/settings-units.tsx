@@ -1,9 +1,16 @@
-import { Pressable, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { Block, Divider } from '@/components/ui/block';
 import { Screen } from '@/components/ui/screen';
+import { SectionLabel } from '@/components/ui/section-label';
 import { StackHeader } from '@/components/ui/stack-header';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
+import { getDb } from '@/lib/db/client';
+import { todayISODate } from '@/lib/db/date';
+import { getWaterButtons, setWaterButtons } from '@/lib/db/repositories/user';
+import { metricByKey, resolveDisplay } from '@/lib/log/metrics';
+import { readWaterButtons } from '@/lib/log/water-amounts';
 import type {
   DistanceUnit,
   LengthUnit,
@@ -110,6 +117,96 @@ function Row({
   );
 }
 
+/**
+ * The water buttons (round 4, E1): the three amounts the Log tab, the water
+ * screen and the keypad offer. Unset, they are his three most-logged amounts
+ * of the last 30 days (8/16/24 oz until there is history); typed here, they
+ * are his until he clears them. Shown and typed in his volume unit, stored in
+ * ml like every water figure.
+ */
+function WaterButtonsEditor() {
+  const { units } = useUnitPreferences();
+  const spec = resolveDisplay(metricByKey('water')!, units);
+  const read = () => ({
+    set: getWaterButtons(getDb()) !== null,
+    texts: readWaterButtons(getDb(), todayISODate()).map((b) => String(b.amount)),
+  });
+  const [state, setState] = useState(read);
+  const [unitSeen, setUnitSeen] = useState(units.volume);
+  if (unitSeen !== units.volume) {
+    setUnitSeen(units.volume);
+    setState(read());
+  }
+  const amounts = state.texts.map((t) => Number(t.trim()));
+  const valid = amounts.every((n) => Number.isFinite(n) && n > 0 && n <= 10000);
+
+  const save = () => {
+    if (!valid) return;
+    setWaterButtons(
+      getDb(),
+      amounts.map((n) => spec.toCanonical(n))
+    );
+    setState(read());
+  };
+  const clear = () => {
+    setWaterButtons(getDb(), null);
+    setState(read());
+  };
+
+  return (
+    <Block device="plate">
+      {state.texts.map((text, i) => (
+        <Row key={i} label={`Button ${i + 1}`} first={i === 0}>
+          <View className="flex-row items-center gap-2">
+            <TextInput
+              accessibilityLabel={`Water button ${i + 1}, in ${spec.unit}`}
+              value={text}
+              keyboardType="decimal-pad"
+              onChangeText={(next) =>
+                setState((prev) => ({
+                  ...prev,
+                  texts: prev.texts.map((t, j) => (j === i ? next : t)),
+                }))
+              }
+              className="min-h-[44px] min-w-[72px] rounded-btn border border-hairline px-3 text-right font-mono text-[15px] text-ink"
+            />
+            <Text className="font-mono text-[13px] text-ink-secondary">{spec.unit}</Text>
+          </View>
+        </Row>
+      ))}
+      <View className="mt-3 flex-row gap-2">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Save water buttons"
+          accessibilityState={{ disabled: !valid }}
+          disabled={!valid}
+          onPress={save}
+          className={`min-h-[44px] flex-1 items-center justify-center rounded-btn border border-hairline active:bg-paper-dim ${valid ? '' : 'opacity-40'}`}>
+          <Text className="font-label text-[12px] font-semibold uppercase tracking-[1.2px] text-ink">
+            Save
+          </Text>
+        </Pressable>
+        {state.set ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Use my most-logged amounts"
+            onPress={clear}
+            className="min-h-[44px] flex-1 items-center justify-center rounded-btn border border-hairline active:bg-paper-dim">
+            <Text className="font-label text-[12px] font-semibold uppercase tracking-[1.2px] text-ink">
+              Use most logged
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
+        {state.set
+          ? 'Set by you.'
+          : 'Your three most-logged amounts from the last 30 days, until you set your own.'}
+      </Text>
+    </Block>
+  );
+}
+
 export default function SettingsUnitsScreen() {
   const { units, setUnit } = useUnitPreferences();
 
@@ -145,6 +242,13 @@ export default function SettingsUnitsScreen() {
             />
           </Row>
         </Block>
+      </View>
+
+      <View className="mt-6">
+        <SectionLabel label="Water buttons" />
+        <View className="mt-3">
+          <WaterButtonsEditor />
+        </View>
       </View>
 
       <View className="mt-5">

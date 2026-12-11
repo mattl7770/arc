@@ -20,7 +20,7 @@ import {
   type MetricDescriptor,
   type MetricKey,
 } from '@/lib/log/metrics';
-import { WATER_QUICK_AMOUNTS } from '@/lib/log/water-amounts';
+import { readWaterButtons } from '@/lib/log/water-amounts';
 import { weekdayDate } from '@/lib/protocols/format';
 import {
   defaultScreenTimeDay,
@@ -130,7 +130,6 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'] as c
  * additive semantics above remain this screen's alone — the tile and the water
  * record both COMMIT their amounts.
  */
-const WATER_QUICK = WATER_QUICK_AMOUNTS;
 
 /** Cap significant digits so the big readout can't overflow its row. */
 function withinCap(next: string): boolean {
@@ -195,6 +194,15 @@ export default function MetricEntryScreen() {
   // Preference-aware display contract for the active metric: what unit to show,
   // how to round, and how to convert the typed value to/from the canonical store.
   const spec = useMemo(() => resolveDisplay(active, units), [active, units]);
+  // The water estimates are his own amounts (round 4, E1): Settings, else his
+  // most-logged, else the stock three — the same buttons the Log tab offers.
+  const waterButtons = useMemo(
+    () => readWaterButtons(getDb(), todayISODate()),
+    // Re-read when the unit flips; the amounts themselves change only between
+    // visits to this screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [units.volume]
+  );
 
   const press = (key: (typeof KEYS)[number]) => {
     if (isScreenTime) {
@@ -384,7 +392,7 @@ export default function MetricEntryScreen() {
       <View className="mt-6 flex-1 justify-end">
         {active.key === 'water' ? (
           <View className="mb-3 flex-row gap-2">
-            {WATER_QUICK[units.volume].map((q) => (
+            {waterButtons.map((q) => (
               <Pressable
                 key={q.label}
                 accessibilityRole="button"

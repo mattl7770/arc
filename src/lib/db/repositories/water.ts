@@ -439,3 +439,40 @@ export function usualWaterAmount(
   );
   return row && Number.isFinite(row.value) && row.value > 0 ? row.value : null;
 }
+
+/**
+ * The window the water BUTTONS learn from (round 4, E1): his three most-logged
+ * amounts. Thirty days, the long end of the owner's "14-30 day history", so a
+ * vessel used twice a week still counts.
+ */
+export const BUTTONS_WINDOW_DAYS = 30;
+
+/** An amount has to be logged this often in the window to become a button: one
+ *  odd "Other…" amount is not a habit. */
+export const BUTTONS_MIN_COUNT = 2;
+
+/**
+ * His most-logged water amounts — canonical ml, most frequent first, ties by
+ * the most recent, at most `limit`. Manual captures only, for the reason
+ * {@link usualWaterAmount} gives (a Health day bucket is not a vessel). Empty
+ * when nothing qualifies; the buttons then keep the stock amounts.
+ */
+export function mostLoggedWaterAmounts(
+  db: Database,
+  today: string,
+  limit: number = 3,
+  days: number = BUTTONS_WINDOW_DAYS
+): number[] {
+  const dates = localDaysList(today, days);
+  const rows = db.all<{ value: number }>(
+    `SELECT value, count(*) n, max(created_at) last_at, max(rowid) last_row
+     FROM wearable_data
+     WHERE metric_type = ? AND source_raw_id IS NULL AND date >= ? AND date <= ?
+     GROUP BY value
+     HAVING count(*) >= ?
+     ORDER BY n DESC, last_at DESC, last_row DESC
+     LIMIT ?`,
+    [WATER_METRIC, dates[0]!, today, BUTTONS_MIN_COUNT, limit]
+  );
+  return rows.map((r) => r.value).filter((v) => Number.isFinite(v) && v > 0);
+}

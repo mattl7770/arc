@@ -41,7 +41,11 @@ import {
   roundForDisplay,
   type DisplaySpec,
 } from '@/lib/log/metrics';
-import { WATER_QUICK_AMOUNTS } from '@/lib/log/water-amounts';
+import {
+  readWaterButtons,
+  WATER_QUICK_AMOUNTS,
+  type WaterQuickAmount,
+} from '@/lib/log/water-amounts';
 import { daysBetween } from '@/lib/screenings/format';
 
 /**
@@ -235,6 +239,9 @@ type WaterView = {
   targetMl: number | null;
   spec: DisplaySpec;
   volumeUnit: 'oz' | 'ml';
+  /** The Add block's three amounts (round 4, E1): his Settings amounts, else
+   *  his most-logged, else the stock three. */
+  buttons: WaterQuickAmount[];
   /** The line saying a glass logged here cannot reach Apple Health yet, or null. */
   publishPointer: string | null;
 };
@@ -278,6 +285,7 @@ function read(): WaterView {
     targetMl: getWaterTarget(db),
     spec,
     volumeUnit: units.volume === 'ml' ? 'ml' : 'oz',
+    buttons: readWaterButtons(db, today),
     publishPointer: waterPublishPointer(waterPublishFacts(db)),
   };
 }
@@ -361,7 +369,7 @@ export default function WaterScreen() {
     return () => sub.remove();
   }, [recheck]);
 
-  const { today, recordStart, daysOnRecord, days, targetMl, spec, volumeUnit } = view;
+  const { today, recordStart, daysOnRecord, days, targetMl, spec, volumeUnit, buttons } = view;
   const { timezoneNotes, publishPointer } = view;
 
   const selectDay = (next: string) => {
@@ -528,7 +536,7 @@ export default function WaterScreen() {
         <Block device="plate">
           <SectionLabel label="Add" note={isToday ? undefined : `to ${shortDate(day)}`} />
           <View className="mt-2 flex-row gap-2">
-            {QUICK[volumeUnit].map((q) => (
+            {buttons.map((q) => (
               <Pressable
                 key={q.label}
                 accessibilityRole="button"

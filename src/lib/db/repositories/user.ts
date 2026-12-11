@@ -417,3 +417,28 @@ export function recordRepeatOffer(db: Database, key: string): void {
   obj.foodRepeats = { ...section, offered: offered.slice(-REPEAT_OFFERS_KEPT) };
   db.run('UPDATE users SET preferences = ? WHERE id = ?', [JSON.stringify(obj), user.id]);
 }
+
+/**
+ * The water buttons he set in Settings › Units (round 4, E1), canonical ml, or
+ * null when he has not set them — the default, under which the buttons are his
+ * most-logged amounts (`mostLoggedWaterAmounts`). Strict: anything but a list
+ * of 1–3 finite positive numbers reads as unset.
+ */
+export function getWaterButtons(db: Database): number[] | null {
+  const obj = parseObject(getOrCreateUser(db).preferences);
+  const value = readSection(obj, 'water').buttonsMl;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 3) return null;
+  return value.every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0)
+    ? (value as number[])
+    : null;
+}
+
+/** Set (1–3 ml amounts) or clear (`null`, back to most-logged) the water
+ *  buttons, preserving unrelated keys. */
+export function setWaterButtons(db: Database, ml: number[] | null): void {
+  const user = getOrCreateUser(db);
+  const obj = parseObject(user.preferences);
+  const clean = (ml ?? []).filter((v) => Number.isFinite(v) && v > 0).slice(0, 3);
+  obj.water = { ...readSection(obj, 'water'), buttonsMl: clean.length > 0 ? clean : null };
+  db.run('UPDATE users SET preferences = ? WHERE id = ?', [JSON.stringify(obj), user.id]);
+}
