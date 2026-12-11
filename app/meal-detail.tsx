@@ -47,7 +47,11 @@ import {
   updateMealName,
   updateMealTime,
 } from '@/lib/db/repositories/nutrition';
-import { assembleMealItems, type CompositeRollup, planDishAmount } from '@/lib/nutrition/composite';
+import {
+  assembleMealItems,
+  type CompositeRollup,
+  planDishAmount,
+} from '@/lib/nutrition/composite';
 import {
   type LoggedCountDraft,
   type LoggedCountPlan,
