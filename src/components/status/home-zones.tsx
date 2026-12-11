@@ -56,7 +56,7 @@ export function HomeZones() {
   const [query, setQuery] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const zones = useMemo(() => pickerZones(LISTED_TIME_ZONES), []);
-  const phone = useMemo(phoneHome, []);
+  const phone = useMemo(() => phoneHome(), []);
 
   const full = homes.length >= MAX_HOMES;
   const matches = matchZones(zones, query);
