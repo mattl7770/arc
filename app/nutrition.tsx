@@ -36,6 +36,7 @@ import {
   type DayMetric,
 } from '@/lib/nutrition/remaining';
 import { logDayParams } from '@/lib/nutrition/log-day';
+import { needsCheck } from '@/lib/nutrition/meal-check';
 import type { MealRow, NutritionTargetsRow } from '@/lib/nutrition/types';
 import { dayLabel, dayPhrase } from '@/lib/utils/day-cursor';
 import { runUndo } from '@/lib/nutrition/undo-store';
@@ -544,6 +545,8 @@ function MealRowItem({
   const choosing = select !== undefined;
   const estimatePending = estimateLine !== null;
   const locked = choosing && estimatePending;
+  // Filled in by the offline queue and not yet opened (round 4, L7).
+  const check = !estimatePending && needsCheck(meal);
   return (
     <View>
       <Divider first={first} />
@@ -551,7 +554,9 @@ function MealRowItem({
         accessibilityRole={choosing ? 'checkbox' : 'button'}
         accessibilityLabel={
           !choosing
-            ? `${meal.name}, details`
+            ? check
+              ? `${meal.name}, estimated while offline, open to check it`
+              : `${meal.name}, details`
             : locked
               ? `${meal.name}, waiting on its estimate, cannot be combined yet`
               : meal.name
@@ -565,7 +570,22 @@ function MealRowItem({
           {meal.time ?? '—'}
         </Text>
         <View className="flex-1">
-          <Text className="font-serif text-[16px] leading-5 text-ink">{meal.name}</Text>
+          <View className="flex-row items-center gap-2">
+            <Text className="shrink font-serif text-[16px] leading-5 text-ink">{meal.name}</Text>
+            {/* The check mark (L7): an estimate that landed while he was not
+                looking. Outlined ink in the label voice, never the accent or a
+                signal colour; it goes once the meal is opened. */}
+            {check ? (
+              <View
+                testID="meal-check"
+                className="flex-row items-center gap-0.5 rounded-btn border border-hairline px-1.5 py-px">
+                <Ionicons name="checkmark-circle-outline" size={11} color={palette.inkSecondary} />
+                <Text className="font-label text-[10px] uppercase tracking-[1px] text-ink-secondary">
+                  Check
+                </Text>
+              </View>
+            ) : null}
+          </View>
           {/* A meal with no numbers says so, and says what to do about it — it
               is the reason the grid above may be showing eaten rather than
               left, and the two must not be discoverable only by inference. */}

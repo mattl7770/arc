@@ -79,6 +79,7 @@ import {
 } from '@/lib/media/pending-estimate-store';
 import type { PhotoFileStore } from '@/lib/media/photo-file-store';
 import { assembleMealItems } from '@/lib/nutrition/composite';
+import { markEstimateLanded } from '@/lib/nutrition/meal-check';
 import type { NewMealItem, NewMealItemComponent, PendingEstimateRow } from '@/lib/nutrition/types';
 
 import {
@@ -322,6 +323,9 @@ export async function drainEstimateQueue(db: Database, deps: DrainDeps): Promise
         // A revision touches the items and nothing else — the meal's date,
         // time, name and notes are the user's (replaceMealItems' own rule).
         replaceMealItems(db, row.meal_id, toMealItems(revised));
+        // It landed while he was not looking: the row wears the check mark
+        // until he opens it, and any question waits on the meal (round 4, L7).
+        markEstimateLanded(db, row.meal_id, revised.questions ?? []);
         clearPendingEstimateIfUnchanged(db, row, deps.pendingStore);
         applied++;
         continue;
@@ -354,6 +358,8 @@ export async function drainEstimateQueue(db: Database, deps: DrainDeps): Promise
         notes: grounded.notes,
       });
       replaceMealItems(db, row.meal_id, toMealItems(grounded));
+      // The check mark and the waiting questions (round 4, L7).
+      markEstimateLanded(db, row.meal_id, grounded.questions ?? []);
       // The photo moves into the meal-photo directory through the ONE writer
       // (0033), so a queued capture ends up exactly where an interactive one
       // does, retention and all. It cannot fail the drain.
