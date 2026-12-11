@@ -6,6 +6,7 @@ import { SectionLabel } from '@/components/ui/section-label';
 import { palette } from '@/constants/theme';
 import { LISTED_TIME_ZONES, deviceRegion } from '@/lib/ai/region';
 import { getDb } from '@/lib/db/client';
+import { todayISODate } from '@/lib/db/date';
 import { getTimezoneHomes, setTimezoneHomes } from '@/lib/db/repositories/user';
 import { formatUtcOffset, zoneProbe } from '@/lib/timezone/classify';
 import {
@@ -34,6 +35,11 @@ import {
  * of the Profile screen.
  */
 
+/** The year to measure offsets in, through the app's one "what day is it". */
+function thisYear(): number {
+  return Number(todayISODate().slice(0, 4));
+}
+
 /** "UTC+13 / UTC+12", or one offset when the zone does not change. */
 function offsetsText(home: TimezoneHome): string {
   return home.janOffsetMin === home.julOffsetMin
@@ -43,7 +49,7 @@ function offsetsText(home: TimezoneHome): string {
 
 /** The phone's own zone as a home, from the January/July probe. */
 function phoneHome(): TimezoneHome {
-  const probe = zoneProbe(new Date().getFullYear());
+  const probe = zoneProbe(thisYear());
   return {
     zone: deviceRegion().timeZone,
     janOffsetMin: probe.januaryOffsetMin,
@@ -63,7 +69,7 @@ export function HomeZones() {
   // A full IANA id typed exactly, that the list did not carry.
   const typed = query.trim();
   const extra =
-    typed.includes('/') && !matches.includes(typed) && homeForZone(typed, new Date().getFullYear())
+    typed.includes('/') && !matches.includes(typed) && homeForZone(typed, thisYear())
       ? typed
       : null;
   const phoneIsHome = homes.some((home) => sameHome(home, phone));
@@ -83,7 +89,7 @@ export function HomeZones() {
   };
 
   const addZone = (zone: string) => {
-    const home = homeForZone(zone, new Date().getFullYear());
+    const home = homeForZone(zone, thisYear());
     if (home === null) {
       setNote('This phone could not look that zone up. Use this phone’s zone while you are there.');
       return;
