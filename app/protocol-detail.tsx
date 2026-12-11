@@ -11,6 +11,7 @@ import { useProtocolRecord } from '@/hooks/use-protocols';
 import { getDb } from '@/lib/db/client';
 import { todayISODate } from '@/lib/db/date';
 import { untouchedRowsOf } from '@/lib/db/repositories/mission';
+import { rotationOrderNext } from '@/lib/db/repositories/mission-generate';
 import {
   cadenceLabel,
   durationLabel,
@@ -22,6 +23,7 @@ import {
   weekdayDate,
 } from '@/lib/protocols/format';
 import { setProtocolRunning } from '@/lib/protocols/pause';
+import type { ProtocolItem } from '@/lib/protocols/types';
 
 /**
  * One protocol: what it asks of you now, and whether you are doing it.
@@ -270,6 +272,7 @@ export default function ProtocolDetailScreen() {
                   <View className="mt-2">
                     {items.map((item) => {
                       const allowance = allowances.get(item.id);
+                      const rotation = rotationLine(protocol.id, item);
                       return (
                         <Pressable
                           key={item.id}
@@ -297,6 +300,13 @@ export default function ProtocolDetailScreen() {
                             {item.dose ? (
                               <Text className="font-mono text-[12px] text-ink-secondary">
                                 {`  ${item.dose}`}
+                              </Text>
+                            ) : null}
+                            {/* Round 4 (P1): a rotation states its order and
+                                what comes next; nothing for a plain item. */}
+                            {rotation ? (
+                              <Text className="font-serif text-[12px] text-ink-secondary">
+                                {`\n${rotation}`}
                               </Text>
                             ) : null}
                           </Text>
@@ -511,4 +521,23 @@ export default function ProtocolDetailScreen() {
       </View>
     </Screen>
   );
+}
+
+/**
+ * A rotation's order and its next session (round 4, P1), e.g.
+ * "Push Day → Pull Day → Legs · next Pull Day". Null for any other item. Read
+ * on render; it is two small queries and the screen re-reads on focus.
+ */
+function rotationLine(protocolId: string, item: ProtocolItem): string | null {
+  if (!item.sessions || item.sessions.length === 0) return null;
+  const db = getDb();
+  const names = new Map(
+    db.all<{ id: string; name: string }>('SELECT id, name FROM routines').map((r) => [r.id, r.name])
+  );
+  const live = item.sessions
+    .filter((x) => names.has(x.routine_id))
+    .map((x) => ({ ...x, title: names.get(x.routine_id) ?? x.title }));
+  if (live.length === 0) return null;
+  const next = rotationOrderNext(db, protocolId, item.id, live, todayISODate());
+  return `${live.map((x) => x.title).join(' → ')}${next ? ` · next ${next.title}` : ''}`;
 }

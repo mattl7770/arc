@@ -86,10 +86,14 @@ function mergeItem(
   live: ProtocolItem
 ): ProtocolItem | null {
   const out = { ...base } as Record<string, unknown>;
-  for (const key of Object.keys(base) as (keyof ProtocolItem)[]) {
+  // Every key ANY side carries: schema 3's two item keys are optional, so a
+  // link added on one side is absent from the base and must still be merged.
+  const keys = new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(live)]);
+  for (const key of keys as Set<keyof ProtocolItem>) {
     const field = merge3(base[key], mine[key], live[key]);
     if (!field.ok) return null;
-    out[key] = field.value;
+    if (field.value === undefined) delete out[key];
+    else out[key] = field.value;
   }
   return out as ProtocolItem;
 }

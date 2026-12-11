@@ -32,7 +32,8 @@ import type { CheckoffMode, LogEntryType, ProtocolType } from '../types';
 import { addDays, cadenceLandsOn, daysBetween, weekStart } from '@/lib/protocols/cadence';
 import { parseProtocolContent } from '@/lib/protocols/content';
 import { phaseOn } from '@/lib/protocols/phase';
-import type { ProtocolItem } from '@/lib/protocols/types';
+import { rotationNext } from '@/lib/protocols/rotation';
+import type { ProtocolItem, RotationSession } from '@/lib/protocols/types';
 
 import { experimentsRunningOn } from './experiments';
 import {
@@ -45,6 +46,7 @@ import {
   setMissionStatus,
 } from './mission';
 import { ensureStartedOn, getCurrentVersion, listProtocols } from './protocols';
+import { readRotationPicks, rotationKey, type RotationPickBy } from './rotation-picks';
 
 /** How each protocol kind lands as a mission entry type (log_entries CHECK). */
 const LOG_TYPE_BY_PROTOCOL: Record<ProtocolType, LogEntryType> = {
@@ -143,6 +145,33 @@ type GeneratedExtras = {
    * carries it forward. A marked row keeps the time the user gave it.
    */
   moved?: true;
+  /**
+   * ── The workout link (round 4, C1) ──────────────────────────────────────
+   * The saved workout (`routines.id`) this row IS: the item's own link, or on
+   * a rotation row the session's. Stamped only while that workout exists. It is
+   * what the row's tap and its reminder's tap open the logger on, and what
+   * makes a finished session of that workout tick it (training-tick.ts).
+   */
+  routine?: string;
+  /**
+   * ── The rotation marks (round 4, P1/P2) ─────────────────────────────────
+   * On a rotation row only. `session` is today's session (the order's next,
+   * or the pick); `session_title` is the name Home prints in place of the
+   * item's own title; `rotation` lists every session with its workout, so a
+   * finished session of ANY of them ticks the row and says which it was.
+   */
+  session?: string;
+  session_title?: string;
+  rotation?: { s: string; r: string; t: string }[];
+  /** Who picked today's session, when someone did, and the Coach's why. */
+  pick_by?: RotationPickBy;
+  pick_why?: string;
+  /**
+   * Never computed here: stamped by the training tick when the session that
+   * ticked a rotation row was a different session of it from `session`. The
+   * order reads `done_session ?? session` off completed rows.
+   */
+  done_session?: string;
 };
 
 /**
@@ -530,6 +559,44 @@ function lastCompletions(db: Database, date: string): Map<string, string> {
 }
 
 /**
+ * The sessions of one rotation item COMPLETED before `date`, oldest first —
+ * `done_session` when a different session's workout ticked the row, else the
+ * row's own `session`. Strictly before `date` for the reason the quota count
+ * excludes its own day: a row standing on `date` is preserved by the re-derive
+ * whatever this says, so counting today's completion would move today's
+ * session out from under the row that did it.
+ */
+function rotationHistory(db: Database, protocolId: string, itemId: string, date: string): string[] {
+  return db
+    .all<{ session: string | null }>(
+      `SELECT COALESCE(json_extract(e.value, '$.done_session'),
+                       json_extract(e.value, '$.session')) AS session
+         FROM log_entries e
+         JOIN daily_logs d ON d.id = e.daily_log_id
+        WHERE e.protocol_id = ? AND json_extract(e.value, '$.item') = ?
+          AND d.date < ? AND e.status = 'completed'
+          AND ${PLANNED_ROW_SQL} AND ${NOT_REMOVED_SQL}
+        ORDER BY d.date, e.created_at, e.id`,
+      [protocolId, itemId, date]
+    )
+    .flatMap((row) => (row.session ? [row.session] : []));
+}
+
+/**
+ * The session the ORDER gives `date` for one rotation item, ignoring any pick
+ * — what the hub prints as "next" and the pass is told is next in order.
+ */
+export function rotationOrderNext<T extends RotationSession>(
+  db: Database,
+  protocolId: string,
+  itemId: string,
+  sessions: readonly T[],
+  date: string
+): T | null {
+  return rotationNext(sessions, rotationHistory(db, protocolId, itemId, date));
+}
+
+/**
  * Whether an item's cadence puts it on `date`. Everything except a quota — and,
  * under `adjusting`, an every-N-days item that has been completed at least once
  * — is decided by pure arithmetic in src/lib/protocols/cadence.ts; the two
@@ -568,6 +635,48 @@ function landsOn(
   if (pure !== null) return pure;
   const done = quotaDone.get(quotaKey(protocolId, item.id)) ?? 0;
   return item.cadence.kind === 'quota' ? done < item.cadence.per_week : true;
+}
+
+/**
+ * The round-4 marks one item's row carries: its workout link, or — on a
+ * rotation — today's session, every session's workout, and the pick if there
+ * is one. `'rest'` when today's pick is a rest day for this rotation. Empty
+ * for an item with neither.
+ *
+ * The session's TITLE is the workout's current name when it still exists, so
+ * renaming "Pull" to "Pull Day" in Train reaches the row; the stored snapshot
+ * is the fallback the editor wrote.
+ */
+function linkExtras(
+  db: Database,
+  item: ProtocolItem,
+  protocolId: string,
+  date: string,
+  routinesById: () => Map<string, string>,
+  picksFor: () => ReturnType<typeof readRotationPicks>
+): Partial<GeneratedExtras> | 'rest' {
+  if (item.sessions && item.sessions.length > 0) {
+    const routines = routinesById();
+    const live: RotationSession[] = item.sessions
+      .filter((session) => routines.has(session.routine_id))
+      .map((session) => ({ ...session, title: routines.get(session.routine_id) ?? session.title }));
+    if (live.length > 0) {
+      const pick = picksFor().get(rotationKey(protocolId, item.id));
+      if (pick && pick.session === null) return 'rest';
+      const picked = pick ? live.find((session) => session.id === pick.session) : undefined;
+      const session = picked ?? rotationNext(live, rotationHistory(db, protocolId, item.id, date))!;
+      return {
+        routine: session.routine_id,
+        session: session.id,
+        session_title: session.title,
+        rotation: live.map((s) => ({ s: s.id, r: s.routine_id, t: s.title })),
+        ...(picked && pick ? { pick_by: pick.by } : {}),
+        ...(picked && pick?.why ? { pick_why: pick.why } : {}),
+      };
+    }
+  }
+  if (item.routine_id && routinesById().has(item.routine_id)) return { routine: item.routine_id };
+  return {};
 }
 
 /**
@@ -691,6 +800,19 @@ export function planForDay(
   const wantsAdjusting = active.some((p) => p.checkoffMode === 'adjusting');
   const carries = wantsCarry ? outstandingCarries(db, date) : new Map<string, CarryDebt>();
   const lastDone = wantsAdjusting ? lastCompletions(db, date) : new Map<string, string>();
+  // Saved workouts by id, read once and only if some item links one (round 4).
+  // A link to a workout since deleted is no link: nothing is stamped for it.
+  let routineNames: Map<string, string> | null = null;
+  const routinesById = (): Map<string, string> => {
+    routineNames ??= new Map(
+      db.all<{ id: string; name: string }>('SELECT id, name FROM routines').map((r) => [r.id, r.name])
+    );
+    return routineNames;
+  };
+  // Today's picks (P2) — empty on every other day, so a projection of a
+  // future day never wears one.
+  let picks: ReturnType<typeof readRotationPicks> | null = null;
+  const picksFor = () => (picks ??= readRotationPicks(db, date));
 
   for (const protocol of active) {
     const type = LOG_TYPE_BY_PROTOCOL[protocol.type];
@@ -729,6 +851,11 @@ export function planForDay(
           ? carries.get(quotaKey(protocol.id, item.id))
           : undefined;
       if (!lands && debt === undefined) continue;
+      // The workout link and the rotation (round 4). A rotation whose sessions
+      // all name deleted workouts reads as a plain item; a rest-day pick takes
+      // the item off this day altogether (it waits, like a missed session).
+      const link = linkExtras(db, item, protocol.id, date, routinesById, picksFor);
+      if (link === 'rest') continue;
       // Carried apart, not flattened. `dose ?? notes` threw away which one this
       // was one line before the hero had to know, and the hero guessed it back
       // from the string's shape.
@@ -742,6 +869,7 @@ export function planForDay(
         item: item.id,
         ...(item.remind && item.scheduled_time ? ({ remind: true } as const) : {}),
         ...(ahead ? ({ ahead: true } as const) : {}),
+        ...link,
       };
       plan.push({
         type,

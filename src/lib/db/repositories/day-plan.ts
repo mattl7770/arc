@@ -26,6 +26,7 @@ import { listPendingEstimates } from '@/lib/db/repositories/pending-estimates';
 import { isDueOn, listActiveReminders } from '@/lib/db/repositories/reminders';
 import { listRoutines } from '@/lib/db/repositories/routines';
 import { dueScreenings, upcomingAppointments } from '@/lib/db/repositories/screenings';
+import { chooseRotationSession, rotationsToday } from '@/lib/db/repositories/rotations';
 import { getOrCreateUser } from '@/lib/db/repositories/user';
 import { waterDaySeries } from '@/lib/db/repositories/water';
 import { pickDailyMetric } from '@/lib/db/repositories/wearables';
@@ -105,6 +106,19 @@ export function gatherDayFacts(
       [today]
     ),
     liveSession: live ? { name: live.name, startedAt: live.draft.startedAt } : null,
+    // Round 4 (P2): the rotations on today, so the pass can PICK a session.
+    rotations: rotationsToday(db, today).map((r) => ({
+      protocolId: r.protocolId,
+      itemId: r.itemId,
+      title: r.title,
+      protocolName: r.protocolName,
+      sessions: r.sessions.map((s) => ({ id: s.id, title: s.title })),
+      perWeek: r.perWeek,
+      doneThisWeek: r.doneThisWeek,
+      nextId: r.next.id,
+      row: r.row ? { sessionId: r.row.sessionId, status: r.row.status } : null,
+      pick: r.pick,
+    })),
     routines: listRoutines(db).map((r) => ({
       id: r.id,
       name: r.name,
@@ -355,8 +369,19 @@ export function applyDayPlan(
   now: Date = new Date(),
   dayStartsAt: string = getDayStartsAt()
 ): DayPlan | null {
-  if (resolution.decision === 'keep') return getDayPlan(db);
   const today = todayISODate(now, dayStartsAt);
+  // Rotation picks first, whatever the plan decision (round 4, P2): a pick is
+  // a choice inside a protocol, not a plan item. Each is checked again here
+  // (his own pick stands, a ticked row is not re-labelled), and a refused one
+  // is dropped — the order stands, which is the plan without a pick.
+  for (const pick of resolution.picks ?? []) {
+    try {
+      chooseRotationSession(db, today, pick.protocolId, pick.itemId, pick.session, 'coach', pick.reason);
+    } catch {
+      // The order stands.
+    }
+  }
+  if (resolution.decision === 'keep') return getDayPlan(db);
   const standing = settleDayPlan(db, now, dayStartsAt);
   if (standing.plan) {
     for (const item of standing.items) {

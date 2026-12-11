@@ -1472,6 +1472,9 @@ const getProtocols: CoachTool = {
   // model rather than being precomputed into its context.
   execute: (db, _input, context) => {
     const today = todayISODate(context.now);
+    const routineNames = new Map(
+      db.all<{ id: string; name: string }>('SELECT id, name FROM routines').map((r) => [r.id, r.name])
+    );
     return json({
       protocols: listProtocols(db).map((p) => {
         const content = parseProtocolContent(getCurrentVersion(db, p.id)?.content ?? null);
@@ -1503,6 +1506,13 @@ const getProtocols: CoachTool = {
               // rationale lines carries no "no" on every item of every call.
               ...(item.notes ? { notes: item.notes } : {}),
               cadence: cadenceText(item.cadence),
+              // Round 4: the saved workout it is, or a rotation's sessions,
+              // by name — what update_protocol takes back. Omitted when unset.
+              ...(item.sessions && item.sessions.length > 0
+                ? { sessions: item.sessions.map((x) => routineNames.get(x.routine_id) ?? x.title) }
+                : item.routine_id && routineNames.has(item.routine_id)
+                  ? { workout: routineNames.get(item.routine_id) }
+                  : {}),
             })),
           })),
         };

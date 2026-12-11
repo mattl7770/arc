@@ -7,6 +7,8 @@ import { CoachBrief } from '@/components/home/coach-brief';
 import { CoachNote } from '@/components/home/coach-note';
 import { DateEyebrow } from '@/components/home/date-eyebrow';
 import { CoachItemHero, HeroCard } from '@/components/home/hero-card';
+import { RotationRestRow } from '@/components/home/rotation-rest-row';
+import { openSessionChooser } from '@/components/home/session-chooser';
 import { MetricsStrip } from '@/components/home/metrics-strip';
 import { Mission } from '@/components/home/mission';
 import { MissionEmpty } from '@/components/home/mission-empty';
@@ -22,6 +24,7 @@ import { useDayPlan } from '@/hooks/use-day-plan';
 import { useReadiness } from '@/hooks/use-readiness';
 import { useStatuses } from '@/hooks/use-statuses';
 import { useTimezoneNote } from '@/hooks/use-timezone-note';
+import { useRotationsToday } from '@/hooks/use-rotations';
 import { useTodayMission } from '@/hooks/use-today-mission';
 import { useWorkoutDrafts } from '@/hooks/use-training';
 import { useUndoOffer } from '@/hooks/use-undo-offer';
@@ -31,6 +34,7 @@ import { runUndo } from '@/lib/nutrition/undo-store';
 import { alcoholLastNightLine, type DrinksInput } from '@/lib/nutrition/drinks';
 import type { RailChip } from '@/lib/status/chips';
 import type { NightOutTarget } from '@/lib/status/night-out';
+import { linkedRowHref } from '@/lib/home/rotation-view';
 import { endOpenStatus, toggleStatus } from '@/lib/status/store';
 
 /**
@@ -257,6 +261,28 @@ export default function HomeScreen() {
     runUndo();
     reloadMission();
   }, [reloadMission]);
+  // Round 4: rotations a rest-day pick took off today (uncounted lines), and
+  // the chooser that changes one back.
+  const resting = useRotationsToday(mission.items).filter((r) => r.resting);
+  const chooseRest = useCallback(
+    (rotation: Parameters<typeof openSessionChooser>[0]) =>
+      openSessionChooser(rotation, reloadMission),
+    [reloadMission]
+  );
+  // C1: an OPEN row linked to a saved workout is a door into the logger on it
+  // (finishing ticks the row); every other tap stays the toggle.
+  const missionToggle = mission.toggle;
+  const liveOpen = drafts.live !== null && drafts.live !== undefined;
+  const items = mission.items;
+  const onRowTap = useCallback(
+    (id: string) => {
+      const row = items.find((item) => item.id === id);
+      const href = row ? linkedRowHref(row, liveOpen) : null;
+      if (href) router.push(href as never);
+      else missionToggle(id);
+    },
+    [items, liveOpen, missionToggle, router]
+  );
 
   return (
     <Screen scroll>
@@ -345,6 +371,9 @@ export default function HomeScreen() {
         {planned ? null : (
           <View className={dayPlan.heroItem ? 'mt-6' : undefined}>
             <MissionEmpty hasActiveProtocols={mission.hasActiveProtocols} />
+            {resting.map((rotation) => (
+              <RotationRestRow key={rotation.key} rotation={rotation} onChoose={chooseRest} />
+            ))}
             {/* Under the empty state, because an empty day is a day worth
                 planning FROM — an every-3-days stack has empty days by design,
                 and those are exactly the days worth checking tomorrow on. The
@@ -393,15 +422,19 @@ export default function HomeScreen() {
             // the list is told which row the hero is showing rather than
             // guessing at it. One definition of "next", passed down.
             activeId={dayPlan.activeRowId}
-            onToggle={mission.toggle}
-            // The row's tap stays the toggle; its chevron is the door. Home
-            // holds the router, so the row component stays free of navigation.
+            onToggle={onRowTap}
+            // The row's tap stays the toggle, except on an open row linked to
+            // a saved workout (round 4, C1), where it opens the logger; its
+            // chevron is the door. Home holds the router, so the row component
+            // stays free of navigation.
             onOpen={(id) => router.push({ pathname: '/mission-item', params: { id } })}
             // The Coach's own items, uncounted, where the day stands.
             coachRows={dayPlan.rows}
             activeCoachKey={dayPlan.heroItem?.key ?? null}
             onOpenCoach={dayPlan.open}
             onDismissCoach={dayPlan.dismiss}
+            restRows={resting}
+            onChooseRest={chooseRest}
           />
           {/* Under the list, not above it: the day comes first, and the two
               doors out of it are where you go when the day is wrong or when the

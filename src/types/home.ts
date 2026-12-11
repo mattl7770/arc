@@ -118,6 +118,18 @@ export type MissionItem = {
    * so out loud, and what makes a second tick on this row refusable.
    */
   lateOn?: string;
+  /**
+   * Round 4 (C1): the saved workout this row is (`value.routine`). A row with
+   * one opens the logger on it when tapped while open, and so does its
+   * reminder; finishing that workout ticks it.
+   */
+  routineId?: string;
+  /**
+   * Round 4 (P1/P2): present on a ROTATION row. `sessionId` is today's
+   * session (the one done, once done); `pickBy` says who chose it when the
+   * order did not, and `pickWhy` is the Coach's one line, printed on the row.
+   */
+  rotation?: { sessionId: string; pickBy?: 'coach' | 'owner'; pickWhy?: string };
 };
 
 export type Readiness = {

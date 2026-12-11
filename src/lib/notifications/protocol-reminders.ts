@@ -103,6 +103,11 @@ export type ProtocolReminder = {
   day: string;
   /** The wall-clock moment the OS should fire at. */
   when: Date;
+  /**
+   * The saved workout the row is (round 4, C1): the tap opens the logger on
+   * it rather than Home. Null for every unlinked item.
+   */
+  routineId: string | null;
 };
 
 /** protocol + item, the identity a reminder keeps across days and versions. */
@@ -156,7 +161,8 @@ export function protocolRemindersDue(
     itemId: string,
     title: string,
     body: string | null,
-    time: string
+    time: string,
+    routineId: string | null = null
   ): void => {
     const key = protocolReminderKey(protocolId, itemId);
     if (byKey.has(key)) return; // days are visited in order: the first is the next
@@ -164,11 +170,19 @@ export function protocolRemindersDue(
     // Never schedule a moment that has passed — the OS fires it immediately,
     // which is how a 07:00 supplement reminder ends up buzzing at lunchtime.
     if (when === null || when.getTime() <= now.getTime()) return;
-    byKey.set(key, { key, protocolId, itemId, title, body, day, when });
+    byKey.set(key, { key, protocolId, itemId, title, body, day, when, routineId });
   };
 
   for (const row of remindableEntries(db, today)) {
-    add(today, row.protocolId, row.itemId, row.title, row.why, row.scheduledTime);
+    add(
+      today,
+      row.protocolId,
+      row.itemId,
+      row.sessionTitle ?? row.title,
+      row.why,
+      row.scheduledTime,
+      row.routineId
+    );
   }
 
   for (let offset = 1; offset < PROTOCOL_REMINDER_HORIZON_DAYS; offset++) {
@@ -189,7 +203,15 @@ export function protocolRemindersDue(
       if (entry.extras.remind !== true || entry.protocolId === null || item === undefined) continue;
       if (entry.scheduledTime === null) continue;
       if (settled.has(protocolReminderKey(entry.protocolId, item))) continue;
-      add(day, entry.protocolId, item, entry.title, entry.extras.why ?? null, entry.scheduledTime);
+      add(
+        day,
+        entry.protocolId,
+        item,
+        entry.extras.session_title ?? entry.title,
+        entry.extras.why ?? null,
+        entry.scheduledTime,
+        entry.extras.routine ?? null
+      );
     }
   }
 

@@ -16,6 +16,10 @@ import {
   removeMissionItem,
   setMissionStatus,
 } from '@/lib/db/repositories/mission';
+import { openSessionChooser } from '@/components/home/session-chooser';
+import { todayISODate } from '@/lib/db/date';
+import { rotationsToday } from '@/lib/db/repositories/rotations';
+import { linkedRowHref, pickWhyLine } from '@/lib/home/rotation-view';
 import { unsnoozeItem } from '@/lib/home/snooze-store';
 import { syncReminderNotifications } from '@/lib/notifications/reminders';
 import { cadenceLabel, phaseSummary, weekdayDate } from '@/lib/protocols/format';
@@ -105,6 +109,14 @@ function MissionItemSheet({ view }: { view: MissionItemView }) {
   // When and how much — both measured, so both mono, exactly as the hero sets
   // the same two facts.
   const figure = [item.scheduledTime, item.dose].filter(Boolean).join(' · ');
+  // Round 4: the logger door for a linked row (C1), and the session chooser
+  // for a rotation row (P2). The logger resumes an open session over the
+  // workout it is handed, so one href serves both.
+  const startHref = linkedRowHref(item, false);
+  const rotation = item.rotation
+    ? rotationsToday(getDb(), todayISODate()).find((r) => r.row?.id === item.id)
+    : undefined;
+  const coachWhy = pickWhyLine(item);
 
   return (
     <Screen scroll>
@@ -124,6 +136,12 @@ function MissionItemSheet({ view }: { view: MissionItemView }) {
       {item.why ? (
         <Text className="mt-2 font-serif text-[13px] italic leading-5 text-ink-secondary">
           {item.why}
+        </Text>
+      ) : null}
+
+      {coachWhy ? (
+        <Text className="mt-2 font-serif text-[13px] italic leading-5 text-ink-secondary">
+          {`Coach: ${coachWhy}`}
         </Text>
       ) : null}
 
@@ -186,7 +204,28 @@ function MissionItemSheet({ view }: { view: MissionItemView }) {
           <Block device="plate">
             {item.status === 'pending' ? (
               <>
-                <Divider first />
+                {startHref ? (
+                  <>
+                    <Divider first />
+                    <Row
+                      icon="barbell-outline"
+                      label="Start this workout"
+                      chevron
+                      onPress={() => router.push(startHref as never)}
+                    />
+                  </>
+                ) : null}
+                {rotation ? (
+                  <>
+                    <Divider first={!startHref} />
+                    <Row
+                      icon="swap-horizontal-outline"
+                      label="Change today’s session …"
+                      onPress={() => openSessionChooser(rotation, after)}
+                    />
+                  </>
+                ) : null}
+                <Divider first={!startHref && !rotation} />
                 <Row
                   icon="remove-circle-outline"
                   label="Skip today"

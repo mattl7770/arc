@@ -46,6 +46,12 @@ import {
 
 export type ProposedPlanLine =
   | { kind: 'pin'; line: string; tag: string; until: string | null; reason: string | null }
+  /**
+   * Round 4 (P2): today's session of a rotation, or REST. Not a plan item —
+   * it never counts toward the three, and a reply of only PICK lines keeps
+   * the standing plan.
+   */
+  | { kind: 'pick'; line: string; tag: string; choice: number | 'rest'; reason: string | null }
   | {
       kind: 'do';
       line: string;
@@ -73,7 +79,7 @@ export type PlanReply = {
 const PLAN_LINE = /^[\s>*_`•-]*(?:\d{1,2}[.)]\s+)?[\s*_`]*PLAN(?![A-Za-z])/;
 const LINE_MARKER = /^[\s>•-]*(?:\d{1,2}[.)]\s+)?/;
 const NONE_LINE = /^PLAN:?\s+NONE[.!]?$/i;
-const HEAD = /^PLAN:?\s+(PIN|DO)\s+(.+)$/i;
+const HEAD = /^PLAN:?\s+(PIN|DO|PICK)\s+(.+)$/i;
 const CLOCK = /^(\d{1,2}):(\d{2})$/;
 
 export const isPlanLine = (line: string): boolean => PLAN_LINE.test(line);
@@ -114,6 +120,19 @@ function parseLine(line: string): ProposedPlanLine | 'none' | null {
   const fields = parts.slice(1).map(cleanField);
   const reasonOf = (field: string | undefined) => (field && field.length > 0 ? field : null);
 
+  if (verb === 'PICK') {
+    if (until !== null || tokens.length !== 2 || fields.length > 1) return null;
+    const raw = tokens[1]!;
+    const choice = /^rest$/i.test(raw) ? 'rest' : /^\d{1,2}$/.test(raw) ? Number(raw) : null;
+    if (choice === null || choice === 0) return null;
+    return {
+      kind: 'pick',
+      line: line.trim(),
+      tag: tokens[0]!.toLowerCase(),
+      choice,
+      reason: reasonOf(fields[0]),
+    };
+  }
   if (verb === 'PIN') {
     if (tokens.length !== 1 || fields.length > 1) return null;
     return {
@@ -178,7 +197,17 @@ export type PlanRefusalReason =
   | 'reason-too-long'
   | 'stale-until'
   | 'duplicate'
-  | 'too-many';
+  | 'too-many'
+  | 'unknown-session';
+
+/** A rotation pick the pass made, resolved to ids (round 4, P2). */
+export type ResolvedPick = {
+  protocolId: string;
+  itemId: string;
+  /** The session id, or null for a rest day. */
+  session: string | null;
+  reason: string | null;
+};
 
 export type PlanResolution = {
   /**
@@ -190,6 +219,11 @@ export type PlanResolution = {
   decision: 'keep' | 'clear' | 'replace';
   items: PlanItem[];
   refused: { line: string; reason: PlanRefusalReason }[];
+  /**
+   * Rotation picks (round 4). Applied whatever `decision` says, because a
+   * pick is not part of the plan. Optional for resolutions built before it.
+   */
+  picks?: ResolvedPick[];
 };
 
 export type PlanContext = {
@@ -211,9 +245,42 @@ export function resolvePlan(reply: PlanReply, context: PlanContext): PlanResolut
   const endOfDay = logicalDayUtcRange(context.today, context.dayStartsAt).endUtc;
   const items: PlanItem[] = [];
   const keys = new Set<string>();
+  const picks: ResolvedPick[] = [];
 
   for (const line of reply.lines) {
     const refuse = (reason: PlanRefusalReason) => refused.push({ line: line.line, reason });
+
+    if (line.kind === 'pick') {
+      const tag = byTag.get(line.tag);
+      if (!tag) {
+        refuse('unknown-tag');
+        continue;
+      }
+      if (tag.kind !== 'rotation') {
+        refuse('wrong-tag');
+        continue;
+      }
+      if (line.reason !== null && line.reason.length > PLAN_REASON_MAX) {
+        refuse('reason-too-long');
+        continue;
+      }
+      const session = line.choice === 'rest' ? null : tag.sessions[line.choice - 1];
+      if (session === undefined) {
+        refuse('unknown-session');
+        continue;
+      }
+      if (picks.some((p) => p.protocolId === tag.protocolId && p.itemId === tag.itemId)) {
+        refuse('duplicate');
+        continue;
+      }
+      picks.push({
+        protocolId: tag.protocolId,
+        itemId: tag.itemId,
+        session,
+        reason: line.reason,
+      });
+      continue;
+    }
 
     let until = endOfDay;
     if (line.until !== null) {
@@ -307,7 +374,7 @@ export function resolvePlan(reply: PlanReply, context: PlanContext): PlanResolut
   }
 
   const decision = items.length > 0 ? 'replace' : reply.clear ? 'clear' : 'keep';
-  return { decision, items, refused };
+  return { decision, items, refused, picks };
 }
 
 // --- The pass's instructions -------------------------------------------------------
@@ -330,6 +397,20 @@ function describeCurrent(current: readonly EvaluatedItem[], tags: readonly FactT
     }),
   ];
 }
+
+/**
+ * The rotation pick (round 4, P2), only in a pass that has a rotation on the
+ * day, so a device with none pays nothing for it. Named no scenario: whether
+ * today is a session or a rest day, and which, is the Coach's call.
+ */
+const PICK_INSTRUCTIONS = [
+  'PLAN PICK <t-tag> <session number | REST> | reason',
+  "- PICK chooses today's session of a rotation, or a rest day for it. It changes today only, never",
+  '  the protocol, and needs no approval. The reason (one sentence, at most ' +
+    `${PLAN_REASON_MAX} characters) shows`,
+  '  on the row. Without one the order stands. His own pick stands; a ticked row cannot be changed.',
+  "  PICK lines are not plan items: they do not count toward the limit and do not replace the plan.",
+];
 
 /**
  * The block the pass's directive carries — ONE block, delimited, so a sibling
@@ -375,6 +456,7 @@ export function planInstructions(input: {
     `  ${PLAN_REASON_MAX} characters, shown under the item as yours. A line over either limit is dropped.`,
     '- UNTIL is a 24-hour time later today; without one the item holds until the day ends.',
     '- PLAN lines replace the current plan. Write none to keep it, or PLAN NONE to clear it.',
+    ...(input.tags.some((tag) => tag.kind === 'rotation') ? PICK_INSTRUCTIONS : []),
     '- PLAN lines are never shown in the thread and may follow SKIP. Write them bare, one per line,',
     '  with no heading, list or code block. Do not mention them in your note.',
     '=== end of Top of Home ===',

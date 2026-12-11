@@ -94,6 +94,48 @@ export type ProtocolItem = {
    * which items nudged you, and the version diff says a reminder was turned on.
    */
   remind: boolean;
+  /**
+   * ── Content schema 3 (round 4, C1) ──────────────────────────────────────
+   * The saved workout (`routines.id`) this item IS. Present only when set, so
+   * a document with no links is the same canonical string it always was.
+   *
+   * With a link, the item's row opens the logger on that workout (its
+   * exercises and target sets), the reminder's tap does the same, and finishing
+   * that workout ticks the row (training-tick.ts). Without one, the old title
+   * match still applies. A link to a workout since deleted reads as no link:
+   * the generator checks the routine still exists before stamping it.
+   *
+   * Never set together with {@link sessions}: a rotation names a workout per
+   * session, and `normalizeItem` drops this key when sessions are present.
+   */
+  routine_id?: string;
+  /**
+   * ── Content schema 3 (round 4, P1) ──────────────────────────────────────
+   * A ROTATION: the ordered sessions this item cycles through, each one a
+   * saved workout. Present only on a rotation, and then at least two long
+   * (`validateContent`). The item's cadence still decides WHICH DAYS it lands
+   * on (`3/week` is the usual one); the rotation decides WHICH SESSION:
+   *
+   *   - the next session in order that has not been done in the current pass
+   *     through the list (src/lib/protocols/rotation.ts), so a missed session
+   *     waits — Pull stays next until Pull is done;
+   *   - unless today's session was picked (the Coach's daily pick, or his own
+   *     tap): src/lib/db/repositories/rotation-picks.ts. A pick changes today
+   *     only and never the protocol.
+   */
+  sessions?: RotationSession[];
+};
+
+/**
+ * One session of a rotation. `id` is stable across versions like an item id,
+ * so a session renamed or moved is still the same session to the history that
+ * counts it. `title` is a snapshot of the workout's name at authoring; the
+ * generator prints the workout's CURRENT name when it still exists.
+ */
+export type RotationSession = {
+  id: string;
+  routine_id: string;
+  title: string;
 };
 
 /**
@@ -121,14 +163,18 @@ export type ProtocolPhase = {
 };
 
 /**
- * The `protocol_versions.content` JSON document, schema 2.
+ * The `protocol_versions.content` JSON document, schema 3.
  *
  * `schema` is written on every new version and is what tells a reader which
  * shape it holds; its ABSENCE is what identifies a v1 document, since v1 never
  * wrote the key.
+ *
+ * Schema 3 (round 4) adds two OPTIONAL item keys — `routine_id` and `sessions`
+ * — and nothing else. A schema-2 document is a schema-3 document without them,
+ * so the parser reads both through one path; v1 keeps its own branch forever.
  */
 export type ProtocolContent = {
-  schema: 2;
+  schema: 3;
   /** Ordered, at least one. */
   phases: ProtocolPhase[];
 };
