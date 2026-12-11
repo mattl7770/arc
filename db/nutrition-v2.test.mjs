@@ -8561,6 +8561,188 @@ console.log('97. saved meals and past meals in search; a drink’s usual add-ons
     : bad('not a drink');
 }
 
+console.log('97b. round 4 L5 — add-on chips across ml/g, name variants, and a dish’s parts');
+{
+  const k = repeats.addOnNameKey;
+  k('Flat white') === 'flat white' &&
+  k('Flat white, large') === 'flat white' &&
+  k('Iced flat white (16 oz)') === 'flat white' &&
+  k('Oat milk') === 'oat milk' &&
+  k('Oat milk (60 ml)') === 'oat milk' &&
+  k('oat  milks') === 'oat milk' &&
+  k('Coffee with milk') === 'coffee' &&
+  k('A cup of coffee') === 'coffee' &&
+  k('Large') === 'large' &&
+  k('Glass') === 'glass' &&
+  k('Berries') === 'berry'
+    ? ok('the chip key drops brackets, "with …", size and serving words, numbers and plurals')
+    : bad('addOnNameKey', [k('Flat white, large'), k('Iced flat white (16 oz)'), k('Coffee with milk'), k('Large'), k('Berries')].join(' | '));
+  k('Oat latte') !== k('Latte') && k('Almond milk') !== k('Oat milk')
+    ? ok('…and never merges two different foods: a word that names the food stays')
+    : bad('over-merge');
+  repeats.isBiggestPour({ id: 'm', amount: 60, created_at: '2026-10-01T08:00:00Z' }, [
+    { id: 'm', amount: 60, created_at: '2026-10-01T08:00:00Z' },
+    { id: 'l', amount: 240, created_at: '2026-10-01T08:05:00Z' },
+  ]) === false &&
+  repeats.isBiggestPour({ id: 'l', amount: 240, created_at: '2026-10-01T08:05:00Z' }, [
+    { id: 'm', amount: 60, created_at: '2026-10-01T08:00:00Z' },
+    { id: 'l', amount: 240, created_at: '2026-10-01T08:05:00Z' },
+  ]) === true
+    ? ok('the bigger pour is the drink (pure)')
+    : bad('isBiggestPour');
+
+  // Name variants and units: "Flat white" 240 ml, "Flat white, large" 350 g,
+  // "Iced flat white" — each with milk, logged under three spellings.
+  const { db: v } = freshDb();
+  const log = (date, drink, extras) =>
+    logMealWithItems(v, { date, time: '08:00', name: 'Coffee', items: [drink, ...extras] }).mealId;
+  log(shiftISODate(TODAY, -3), { name: 'Flat white, large', amount: 350, unit: 'g', kcal: 160 }, [
+    { name: 'Oat milk (60 ml)', amount: 60, unit: 'g', kcal: 36 },
+  ]);
+  log(shiftISODate(TODAY, -2), { name: 'Iced flat white', amount: 240, unit: 'ml', kcal: 120 }, [
+    { name: 'Oat milk', amount: 60, unit: 'ml', kcal: 36 },
+  ]);
+  const today = log(TODAY, { name: 'Flat white', amount: 240, unit: 'ml', kcal: 120 }, []);
+  const drink = listMealItems(v, today)[0];
+  const offered = history.usualAddOnsFor(v, drink.id);
+  offered.length === 1 && offered[0].times === 2 && offered[0].key === 'addon:oat milk'
+    ? ok('three spellings of a flat white, in ml and g, teach one "Oat milk" chip, counted twice')
+    : bad('variants', JSON.stringify(offered.map((o) => [o.name, o.times])));
+  Object.keys(history.mealAddOns(v, today)).join() === drink.id
+    ? ok('…and the meal screen draws it under the drink')
+    : bad('mealAddOns variants', JSON.stringify(history.mealAddOns(v, today)));
+
+  // A drink logged in GRAMS today still draws chips when it was ml before.
+  const gramsToday = log(TODAY, { name: 'Flat white', amount: 240, unit: 'g', kcal: 120 }, []);
+  history.usualAddOnsFor(v, listMealItems(v, gramsToday)[0].id).map((o) => o.key).join() ===
+  'addon:oat milk'
+    ? ok('a drink weighed in grams today is still a drink: its earlier logs were ml')
+    : bad('grams today');
+
+  // Milk logged in grams beside a latte in ml is the smaller pour: no chips of its own.
+  const { db: w } = freshDb();
+  for (const d of [-3, -2]) {
+    logMealWithItems(w, {
+      date: shiftISODate(TODAY, d),
+      time: '08:00',
+      name: 'Coffee',
+      items: [
+        { name: 'Long black', amount: 200, unit: 'ml', kcal: 5 },
+        { name: 'Milk', amount: 50, unit: 'ml', kcal: 30 },
+        { name: 'Sugar', amount: 4, kcal: 16 },
+      ],
+    });
+  }
+  const mixed = logMealWithItems(w, {
+    date: TODAY,
+    time: '08:00',
+    name: 'Coffee',
+    items: [
+      { name: 'Long black', amount: 200, unit: 'ml', kcal: 5 },
+      { name: 'Milk', amount: 50, unit: 'g', kcal: 30 },
+    ],
+  }).mealId;
+  const keyed = history.mealAddOns(w, mixed);
+  const lb = listMealItems(w, mixed).find((i) => i.name === 'Long black');
+  Object.keys(keyed).join() === lb.id && keyed[lb.id].map((o) => o.name).join() === 'Sugar'
+    ? ok('ml and g compare one to one: 50 g of milk beside 200 ml of coffee draws nothing of its own')
+    : bad('mixed units', JSON.stringify(keyed));
+
+  // Milk inside a dish: "Coffee" priced as coffee + milk teaches "+ Milk" to a plain coffee.
+  const { db: c } = freshDb();
+  for (const d of [-3, -2]) {
+    logMealWithItems(c, {
+      date: shiftISODate(TODAY, d),
+      time: '08:00',
+      name: 'Coffee',
+      items: [
+        {
+          name: 'Coffee with milk',
+          components: [
+            { name: 'Coffee', amount: 220, unit: 'ml', kcal: 5 },
+            { name: 'Milk', amount: 40, unit: 'ml', kcal: 25 },
+          ],
+        },
+      ],
+    });
+  }
+  const plain = logMealWithItems(c, {
+    date: TODAY,
+    time: '08:00',
+    name: 'Coffee',
+    items: [{ name: 'Coffee', amount: 220, unit: 'ml', kcal: 5 }],
+  }).mealId;
+  const fromDish = history.usualAddOnsFor(c, listMealItems(c, plain)[0].id);
+  fromDish.map((o) => `${o.name} ${o.latest.amount}${o.latest.unit}`).join() === 'Milk 40ml'
+    ? ok('milk that came inside a dish counts: "+ Milk 40 ml" under a plain coffee')
+    : bad('composite milk', JSON.stringify(fromDish.map((o) => o.name)));
+  history.addUsualAddOn(c, plain, fromDish[0]);
+  const addedMilk = listMealItems(c, plain).find((i) => i.name === 'Milk');
+  addedMilk?.amount === 40 && addedMilk.parent_item_id === null
+    ? ok('…one tap logs the part as its own row in the meal')
+    : bad('composite add', JSON.stringify(addedMilk));
+
+  // A latte priced as espresso + milk: the milk is its biggest part, so it is
+  // never offered to the next latte; the espresso (an extra shot) is.
+  const { db: l } = freshDb();
+  for (const d of [-3, -2]) {
+    logMealWithItems(l, {
+      date: shiftISODate(TODAY, d),
+      time: '08:00',
+      name: 'Latte',
+      items: [
+        {
+          name: 'Latte',
+          components: [
+            { name: 'Espresso', amount: 60, unit: 'ml', kcal: 5 },
+            { name: 'Milk', amount: 240, unit: 'ml', kcal: 150 },
+          ],
+        },
+      ],
+    });
+  }
+  const latte = logMealWithItems(l, {
+    date: TODAY,
+    time: '08:00',
+    name: 'Latte',
+    items: [{ name: 'Latte', amount: 300, unit: 'ml', kcal: 155 }],
+  }).mealId;
+  history.usualAddOnsFor(l, listMealItems(l, latte)[0].id).map((o) => o.name).join() === 'Espresso'
+    ? ok('a dish’s biggest part is the drink itself: a latte’s milk is never its add-on')
+    : bad('latte milk', JSON.stringify(history.usualAddOnsFor(l, listMealItems(l, latte)[0].id).map((o) => o.name)));
+  // A meal already holding the milk as a part draws no milk chip.
+  const { db: p } = freshDb();
+  for (const d of [-3, -2]) {
+    logMealWithItems(p, {
+      date: shiftISODate(TODAY, d),
+      time: '08:00',
+      name: 'Coffee',
+      items: [
+        { name: 'Coffee', amount: 220, unit: 'ml', kcal: 5 },
+        { name: 'Milk', amount: 40, unit: 'ml', kcal: 25 },
+      ],
+    });
+  }
+  const holding = logMealWithItems(p, {
+    date: TODAY,
+    time: '08:00',
+    name: 'Coffee',
+    items: [
+      {
+        name: 'Coffee',
+        components: [
+          { name: 'Coffee', amount: 220, unit: 'ml', kcal: 5 },
+          { name: 'Milk', amount: 40, unit: 'ml', kcal: 25 },
+        ],
+      },
+    ],
+  }).mealId;
+  history.usualAddOnsFor(p, listMealItems(p, holding).find((i) => i.parent_item_id === null).id)
+    .length === 0
+    ? ok('milk already inside today’s dish is present: no chip for it')
+    : bad('present part');
+}
+
 // ===========================================================================
 // 98–102. Device round 3, item 72 (docs/nutrition-subapp.md §22): his caffeine
 // cut-off before training. He states the rule once; a log with caffeine inside
