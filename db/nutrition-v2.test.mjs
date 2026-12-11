@@ -7724,6 +7724,104 @@ console.log('90. a meal Add food creates is named after the food');
 // answered by any chip it offers. The prompt forbids it; the parser refuses
 // one that slips past (isCompoundAsk), and the next question takes its slot.
 // ===========================================================================
+console.log('78b. round 4 L8 — three photo runs on Generous: the median, its run, a question when they disagree');
+{
+  const est = await import('../src/lib/nutrition/estimate.ts');
+  const policy = await import('../src/lib/ai/usage-policy.ts');
+  est.photoEstimateRuns(policy.GENEROUS_USAGE_POLICY) === 3 &&
+  est.photoEstimateRuns(policy.STANDARD_USAGE_POLICY) === 1 &&
+  est.photoEstimateRuns(policy.LEAN_USAGE_POLICY) === 1
+    ? ok('three runs on Generous only; Standard and Lean (and a day over budget, which runs Lean) one')
+    : bad('runs per level');
+  const run = (title, kcals, extra = {}) =>
+    parseMealEstimate(
+      JSON.stringify({
+        title,
+        items: kcals.map((kcal, i) => ({
+          name: `Item ${i}`, amount: 100, unit: 'g', kcal, protein_g: 10, carbs_g: 10, fat_g: 5,
+          fiber_g: null, confidence: 'medium',
+        })),
+        notes: null,
+        questions: [],
+        ...extra,
+      })
+    );
+  const close = est.combineEstimateRuns([run('A', [300, 300]), run('B', [320, 300]), run('C', [310, 290])]);
+  close.title === 'A' && close.questions.length === 0
+    ? ok('runs within 20%: the run nearest the median gives the items; no question')
+    : bad('close runs', JSON.stringify([close.title, close.questions]));
+  const wide = est.combineEstimateRuns([run('Low', [400]), run('Mid', [600]), run('High', [800])]);
+  const q = wide.questions[0];
+  wide.title === 'Mid' &&
+  est.estimateTotalKcal(wide) === 600 &&
+  q?.id === 'runs-spread' &&
+  q.ask === 'The estimates ranged from 400 to 800 kcal. How big was it?' &&
+  q.options.map((o) => o.label).join('|') === 'About 600 kcal|About 400 kcal|About 800 kcal' &&
+  q.options[0].effect.kind === 'scale_all' &&
+  q.options[0].effect.factor === 1 &&
+  near(q.options[2].effect.factor, 800 / 600) &&
+  !/—/.test(q.ask)
+    ? ok('runs 400/600/800: the median run, and a question with the median first')
+    : bad('wide runs', JSON.stringify(wide.questions));
+  // A composite's parts count toward its run's total.
+  const dish = parseMealEstimate(
+    JSON.stringify({
+      title: 'Pizza',
+      items: [{ name: 'Pizza', confidence: 'medium', components: [
+        { name: 'Crust', amount: 200, unit: 'g', kcal: 500, protein_g: 10, carbs_g: 90, fat_g: 5 },
+        { name: 'Cheese', amount: 80, unit: 'g', kcal: 300, protein_g: 20, carbs_g: 2, fat_g: 24 },
+      ] }],
+      notes: null,
+    })
+  );
+  est.estimateTotalKcal(dish) === 800
+    ? ok('a dish’s total is its parts’ sum')
+    : bad('dish total', String(est.estimateTotalKcal(dish)));
+  // The answer scales every row, each by key — two rows of one name included.
+  const { db } = freshDb();
+  const twin = run('Twin', [200, 200]);
+  twin.items[1].name = 'Item 0';
+  const scaled = applyAnswer(rowsFromEstimate(db, twin), { kind: 'scale_all', factor: 1.5 });
+  near(reviewKcal(scaled), 600) && near(reviewKcal(applyAnswer(rowsFromEstimate(db, dish), { kind: 'scale_all', factor: 0.5 })), 400)
+    ? ok('“About N kcal” scales every row, a dish’s parts with it, two rows of one name both')
+    : bad('scale_all', String(reviewKcal(scaled)));
+  // A run that fails is dropped; all failing rethrows the first failure as it was.
+  const offline = new Error('offline');
+  est.settleEstimateRuns([
+    { status: 'rejected', reason: offline },
+    { status: 'fulfilled', value: run('Two', [500]) },
+    { status: 'fulfilled', value: run('Three', [520]) },
+  ]).title === 'Two'
+    ? ok('one run failed: the other two are used')
+    : bad('partial failure');
+  let thrown = null;
+  try {
+    est.settleEstimateRuns([
+      { status: 'rejected', reason: offline },
+      { status: 'rejected', reason: new Error('second') },
+    ]);
+  } catch (e) {
+    thrown = e;
+  }
+  thrown === offline
+    ? ok('every run failed: the first failure is thrown as it was, so offline still queues')
+    : bad('all failed', String(thrown));
+  // The run's own questions follow the spread question, three at most.
+  const asked = est.combineEstimateRuns([
+    run('L', [100]),
+    { ...run('M', [200]), questions: [1, 2, 3].map((n) => ({ id: `q${n}`, ask: `Q${n}?`, options: [], allowOther: false })) },
+    run('H', [300]),
+  ]);
+  asked.questions.map((x) => x.id).join() === 'runs-spread,q1,q2'
+    ? ok('…its own questions after it, three in all')
+    : bad('question cap', asked.questions.map((x) => x.id).join());
+  const source = src2('src/lib/nutrition/estimate.ts');
+  /input\.kind === 'photo' \? photoEstimateRuns\(activeUsagePolicy\(\)\) : 1/.test(source) &&
+  /Promise\.allSettled\(Array\.from\(\{ length: runs \}, once\)\)/.test(source)
+    ? ok('estimateMeal: photos only, the live level, the runs in parallel, each its own billed call (pin)')
+    : bad('estimateMeal wiring');
+}
+
 console.log('78. one decision per question — the prompt forbids a compound, the parser refuses one');
 {
   const { isCompoundAsk } = estimateModule;

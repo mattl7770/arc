@@ -189,7 +189,13 @@ export type QuestionEffect =
       micros: string | null;
     }
   /** Drop an item — "did you eat the bun?" → no. */
-  | { kind: 'remove_item'; name: string };
+  | { kind: 'remove_item'; name: string }
+  /**
+   * Scale EVERY item — never from the model (the parser's vocabulary stays
+   * four), only ARC's own question when three photo runs disagree (round 4,
+   * L8, {@link combineEstimateRuns}): "about 780 kcal" scales the plate.
+   */
+  | { kind: 'scale_all'; factor: number };
 
 /** One button answer, carrying the effect of choosing it. */
 export type QuestionOption = { label: string; effect: QuestionEffect };
@@ -1009,11 +1015,133 @@ export async function estimateMeal(
   if (!apiKey || !fetchImpl) throw new MealEstimationUnavailableError();
 
   const req = buildMealEstimationRequest(input, currentEstimatorOptions());
-  const turn = await runEstimatorTurn({ apiKey, fetchImpl }, req, 'meal_estimate', signal);
-  if (turn.refused) {
-    throw new MealEstimateRefusedError('The model declined to estimate this meal.');
+  const once = async (): Promise<MealEstimate> => {
+    const turn = await runEstimatorTurn({ apiKey, fetchImpl }, req, 'meal_estimate', signal);
+    if (turn.refused) {
+      throw new MealEstimateRefusedError('The model declined to estimate this meal.');
+    }
+    return { ...parseMealEstimate(turn.text), searches: turn.searches };
+  };
+  // Round 4, L8: a PHOTO on Generous runs three times at once. Each run is its
+  // own call, so each is billed and filed in the spend ledger on its own
+  // (runCoachTurn's usage sink, callType 'meal_estimate').
+  const runs = input.kind === 'photo' ? photoEstimateRuns(activeUsagePolicy()) : 1;
+  if (runs <= 1) return once();
+  return settleEstimateRuns(await Promise.allSettled(Array.from({ length: runs }, once)));
+}
+
+/**
+ * How many runs a photo estimate gets (round 4, L8): three on Generous, one
+ * otherwise. The live level is the EFFECTIVE one, so a day over its soft
+ * budget (which runs Lean) gets one.
+ */
+export function photoEstimateRuns(policy: { level: string }): number {
+  return policy.level === 'generous' ? PHOTO_ESTIMATE_RUNS : 1;
+}
+
+/** The owner's number (round 4, L8). */
+export const PHOTO_ESTIMATE_RUNS = 3;
+
+/** Runs further apart than this share of their median ask him (round 4, L8). */
+export const RUN_SPREAD_ASK = 0.2;
+
+/**
+ * The parallel runs, settled: the ones that came back are combined
+ * ({@link combineEstimateRuns}); a run that failed is simply not one of them.
+ * When EVERY run failed, the first failure is thrown as it was, so a network
+ * failure still queues (0057) and a refusal still parks.
+ */
+export function settleEstimateRuns(results: PromiseSettledResult<MealEstimate>[]): MealEstimate {
+  const landed = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  if (landed.length === 0) {
+    const first = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    throw first?.reason ?? new MealEstimateParseError('No estimate came back.');
   }
-  return { ...parseMealEstimate(turn.text), searches: turn.searches };
+  return combineEstimateRuns(landed);
+}
+
+/** An estimate's energy: plain items' kcal, a dish's parts' kcal. Null when none is priced. */
+export function estimateTotalKcal(estimate: MealEstimate): number | null {
+  let total = 0;
+  let priced = false;
+  for (const item of estimate.items) {
+    const parts = isCompositeEstimateItem(item)
+      ? item.components!.map((c) => c.kcal)
+      : [item.kcal ?? null];
+    for (const kcal of parts) {
+      if (kcal == null) continue;
+      total += kcal;
+      priced = true;
+    }
+  }
+  return priced ? total : null;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/**
+ * Several runs of one photo, made into one estimate (round 4, L8; the owner:
+ * "three runs at once, median total, items from the run nearest the median, a
+ * question to him when the runs disagree by >20%").
+ *
+ * - The median of the runs' totals; the run whose total is nearest it gives
+ *   the items, title, notes and its own questions (ties to the earlier run).
+ *   With three runs that is the median run itself; with two left (one failed)
+ *   it is the nearer of the two to their mean.
+ * - When (highest − lowest) / median is over {@link RUN_SPREAD_ASK}, a question
+ *   leads: how big was it, with the median first (what the items already
+ *   assume) and the low and high run as the other answers, each scaling every
+ *   item ({@link QuestionEffect} `scale_all`). The run's own questions follow,
+ *   up to {@link MAX_ESTIMATE_QUESTIONS} in all.
+ * - The searches of every run are kept, for the "Searched" line.
+ *
+ * Arithmetic and a fact about the runs, never a judgment: what the plate is
+ * stays the model's, and the size is his answer.
+ */
+export function combineEstimateRuns(runs: MealEstimate[]): MealEstimate {
+  if (runs.length === 0) throw new MealEstimateParseError('No estimate came back.');
+  const searches = runs.flatMap((run) => run.searches ?? []);
+  const priced = runs
+    .map((run, index) => ({ run, index, kcal: estimateTotalKcal(run) }))
+    .filter((r): r is { run: MealEstimate; index: number; kcal: number } => r.kcal !== null);
+  if (runs.length === 1 || priced.length === 0) {
+    return { ...runs[0]!, searches };
+  }
+  const mid = median(priced.map((r) => r.kcal));
+  const chosen = priced.reduce((best, r) =>
+    Math.abs(r.kcal - mid) < Math.abs(best.kcal - mid) ? r : best
+  );
+  const low = Math.min(...priced.map((r) => r.kcal));
+  const high = Math.max(...priced.map((r) => r.kcal));
+  const questions = [...chosen.run.questions];
+  if (priced.length >= 2 && chosen.kcal > 0 && mid > 0 && (high - low) / mid > RUN_SPREAD_ASK) {
+    const about = (kcal: number) => `About ${Math.round(kcal / 10) * 10} kcal`;
+    const options: QuestionOption[] = [
+      { label: about(chosen.kcal), effect: { kind: 'scale_all', factor: 1 } },
+    ];
+    for (const kcal of [low, high]) {
+      const label = about(kcal);
+      if (options.some((o) => o.label === label)) continue;
+      options.push({ label, effect: { kind: 'scale_all', factor: kcal / chosen.kcal } });
+    }
+    if (options.length >= 2) {
+      questions.unshift({
+        id: 'runs-spread',
+        ask: `The estimates ranged from ${Math.round(low)} to ${Math.round(high)} kcal. How big was it?`,
+        options,
+        allowOther: false,
+      });
+    }
+  }
+  return {
+    ...chosen.run,
+    questions: questions.slice(0, MAX_ESTIMATE_QUESTIONS),
+    searches,
+  };
 }
 
 /**
