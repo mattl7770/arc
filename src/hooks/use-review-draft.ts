@@ -52,6 +52,10 @@ export type ReviewDraftState = {
   /** What the Undo row says, or null when there is nothing to put back. */
   offer: UndoWords | null;
   undo: () => void;
+  /** What identifies the open removal (its window restarts when it changes). */
+  offerKey: unknown;
+  /** Drop the open Undo when its eight seconds run out (round 4 U1). */
+  expire: () => void;
 };
 
 export function useReviewDraft(): ReviewDraftState {
@@ -68,6 +72,12 @@ export function useReviewDraft(): ReviewDraftState {
     []
   );
   const undo = useCallback(() => setDraft(undoDraftRemoval), []);
+  const removed = draft.removed;
+  // Only the removal whose window ran out: a newer × keeps its own.
+  const expire = useCallback(
+    () => setDraft((d) => (d.removed === removed ? { ...d, removed: null } : d)),
+    [removed]
+  );
 
   /** Every edit the review table can make — the shared plate's whole contract
    *  (src/components/nutrition/estimate-review.tsx). */
@@ -89,5 +99,13 @@ export function useReviewDraft(): ReviewDraftState {
     [edit]
   );
 
-  return { rows: draft.rows, handlers, replace, offer: draftUndoWords(draft), undo };
+  return {
+    rows: draft.rows,
+    handlers,
+    replace,
+    offer: draftUndoWords(draft),
+    undo,
+    offerKey: removed,
+    expire,
+  };
 }

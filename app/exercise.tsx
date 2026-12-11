@@ -263,7 +263,7 @@ export default function ExerciseScreen() {
       {/* Item 70 — the session just finished ticked a Training row on today's
           mission; this is where the logger returned to, so its Undo is drawn
           here, unruled, above everything (src/lib/exercise/training-tick-offer.ts).
-          No accent and no timer; leaving the hub closes it. */}
+          No accent; it fades after eight seconds, and leaving the hub closes it. */}
       {tickUndo ? <UndoRow offer={tickUndo} onUndo={runUndo} first /> : null}
 
       {/*

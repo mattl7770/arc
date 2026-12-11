@@ -130,7 +130,7 @@ import WorkoutLiveScreen, {
   leaveLiveLogger,
 } from '../app/workout-live.tsx';
 import { AiAddDoor, BrowseCatalog } from '../src/components/exercise/exercise-picker.tsx';
-import { UndoRow } from '../src/components/nutrition/undo-row.tsx';
+import { UndoRow, UndoRowBody } from '../src/components/nutrition/undo-row.tsx';
 import { lbToKg, weightSpec } from '../src/lib/exercise/format.ts';
 import { aiDoorCopy } from '../src/lib/exercise/match.ts';
 import { setHint, setRemovalWords, removeSetWithUndo } from '../src/lib/exercise/set-hints.ts';
@@ -6978,7 +6978,7 @@ console.log('\n26. 2026-09-23 — the estimate review’s × has an Undo');
     const s = src(file);
     s.includes('const draft = useReviewDraft();') &&
     s.includes('handlers={draft.handlers}') &&
-    s.includes('undo={draft.offer ? { offer: draft.offer, onUndo: draft.undo } : null}') &&
+    /undo=\{\s*draft\.offer\s*\?\s*\{\s*offer: draft\.offer,\s*onUndo: draft\.undo,\s*windowKey: draft\.offerKey,\s*onExpire: draft\.expire,?\s*\}\s*:\s*null\s*\}/.test(s) &&
     s.includes('setRows: draft.replace,') &&
     s.includes('draft.replace(rowsFromEstimate(') &&
     !s.includes('removeRow') &&
@@ -9358,9 +9358,23 @@ console.log('\n38. Item 70 — a finished session’s tick, and its Undo on Home
     ]);
   }
 
+  // Round 4 U1: the row draws the window as a thin line under itself.
+  {
+    const html = renderToString(
+      React.createElement(UndoRow, {
+        offer: { ...currentUndo(), expiresAt: Date.now() + 8000 },
+        onUndo: () => {},
+        first: true,
+      })
+    );
+    /height:\s*1px/.test(html) && html.includes('>Undo<')
+      ? ok('the Undo row draws its eight-second line under itself')
+      : bad('undo countdown line', html.slice(0, 400));
+  }
+
   // The row's own Undo, pressed through its element tree: it unticks exactly
   // that row, and both screens stop drawing it.
-  const tree = UndoRow({ offer: currentUndo(), onUndo: runUndo, first: true });
+  const tree = UndoRowBody({ offer: currentUndo(), onUndo: runUndo, first: true });
   findEl(tree, (el) => el.props?.accessibilityLabel === 'Undo ticking Sled push')?.props.onPress();
   rowStatus() === 'pending' && currentUndo() === null
     ? ok('Undo puts the row back to open and closes the offer')

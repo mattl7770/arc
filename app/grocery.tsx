@@ -7,8 +7,10 @@ import { Block, Divider } from '@/components/ui/block';
 import { Screen } from '@/components/ui/screen';
 import { SectionLabel } from '@/components/ui/section-label';
 import { StackHeader } from '@/components/ui/stack-header';
+import { UndoCountdown, useUndoDeadline } from '@/components/ui/undo-countdown';
 import { palette } from '@/constants/theme';
 import { getDb } from '@/lib/db/client';
+import { UNDO_WINDOW_MS } from '@/lib/nutrition/undo-store';
 import { normalizeFoodName } from '@/lib/db/repositories/foods';
 import {
   addGroceryItems,
@@ -127,14 +129,13 @@ import type {
  * How long a checked line sits on screen, struck through and undoable, before
  * the write lands.
  *
- * **Four seconds.** The owner asked for "a few". Long enough to notice a
- * mis-tap while still looking at the shelf you tapped it from, and short enough
- * that a deliberate check-off does not feel like it failed — the whole point of
- * the section below is that the item goes somewhere, and a countdown you have
- * to wait out is its own annoyance. Two seconds is under the time it takes to
- * look up from the phone; ten would leave half a shop pending.
+ * **Eight seconds, every Undo's window** (round 4 U1, 2026-12-11: *"every
+ * Undo fades after 8 seconds, with a thin shrinking line"*). It was four, the
+ * owner's "a few"; it now matches every other Undo in the app, and the pending
+ * line draws the same thin line shrinking over the time left
+ * (src/components/ui/undo-countdown.tsx; none under Reduce Motion).
  */
-const CHECK_OFF_UNDO_MS = 4000;
+const CHECK_OFF_UNDO_MS = UNDO_WINDOW_MS;
 
 /**
  * The sheet's vertical rhythm, named once (owner, 2026-08-12: *"Reduce the gap
@@ -201,7 +202,14 @@ function load(): Loaded {
   // and yields the cutoff Clear will act on, so both agree on one boundary.
   const now = new Date();
   const { cart, old } = cartSections(db, now, 500);
-  return { lines, staples: listStaples(db), cart, oldCart: old, recipeTitles, cutoff: cartCutoff(now) };
+  return {
+    lines,
+    staples: listStaples(db),
+    cart,
+    oldCart: old,
+    recipeTitles,
+    cutoff: cartCutoff(now),
+  };
 }
 
 /** Which cart section is folded open. */
@@ -707,6 +715,8 @@ function GroceryLine({
         .filter((t): t is string => !!t)
     ),
   ];
+  // The pending window's line (round 4 U1): it starts when the line is checked.
+  const deadline = useUndoDeadline(pending ? `pending:${line.name_norm}` : null);
   return (
     <View>
       <Divider first={first} />
@@ -770,6 +780,7 @@ function GroceryLine({
           </Pressable>
         ) : null}
       </View>
+      {pending ? <UndoCountdown deadline={deadline} /> : null}
       {expanded && !pending ? (
         <View>
           <Divider />

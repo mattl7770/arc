@@ -334,7 +334,7 @@ export default function HomeScreen() {
           Item 70 — a session just finished ticked a Training row, and this is
           where the logger returned to. The food Undo's row (UndoRow), drawn
           here unruled like the two lines above it: a fact about now, with its
-          one way back. No accent, no timer; leaving Home closes it.
+          one way back. No accent; it fades after eight seconds, and leaving Home closes it.
       */}
       {tickUndo ? <UndoRow offer={tickUndo} onUndo={undoTick} first /> : null}
 

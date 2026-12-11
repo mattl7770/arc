@@ -1,7 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Divider } from '@/components/ui/block';
+import { UndoCountdown, UndoFade, useUndoDeadline } from '@/components/ui/undo-countdown';
 import { palette } from '@/constants/theme';
 import type { UndoWords } from '@/lib/nutrition/undo-store';
 
@@ -12,10 +14,16 @@ import type { UndoWords } from '@/lib/nutrition/undo-store';
  * **It is the Log tab's water receipt, drawn again** (src/components/log/
  * quick-add-grid.tsx): a ruled row of the plate it sits in — a `Divider`, never
  * a second device — at the 44 pt floor, a 15 pt glyph for the thing acted on,
- * the sentence, and **Undo** in the label voice at the right. No toast, no
- * motion and no timer, for that row's reasons: the design system has neither
- * vocabulary, and an affordance you have to race is worse than one that waits.
- * No accent: the screen's pine stays where it is.
+ * the sentence, and **Undo** in the label voice at the right. No toast and no
+ * accent: the screen's pine stays where it is.
+ *
+ * **It fades after eight seconds** (owner, round 4 U1, 2026-12-11), with a thin
+ * line under it shrinking to nothing over the time left
+ * (src/components/ui/undo-countdown.tsx). An offer from the shared slot carries
+ * its own `expiresAt` and the slot closes it; an Undo held in a screen's own
+ * state passes `windowKey` (what identifies this removal) and `onExpire` (drop
+ * it). Reduce Motion draws no line and no fade, and the Undo still closes. It
+ * replaced a no-timer rule that read, on the phone, as a row that never left.
  *
  * **One voice change from the precedent, and why.** The water row is all mono
  * because `Logged 16 oz` is a measurement. `Removed Greek yogurt` is speech with
@@ -39,10 +47,44 @@ export function UndoRow({
   offer,
   onUndo,
   first = false,
+  windowKey,
+  onExpire,
 }: {
   offer: UndoWords;
   onUndo: () => void;
   first?: boolean;
+  /** For an Undo in a screen's own state: what identifies this removal, so a
+   *  new one restarts the window. Defaults to the row's words. */
+  windowKey?: unknown;
+  /** For an Undo in a screen's own state: drop it when the window ends. */
+  onExpire?: () => void;
+}) {
+  const deadline = useUndoDeadline(
+    windowKey ?? `${offer.said}|${offer.figure ?? ''}|${offer.refused ? 'refused' : ''}`,
+    offer.expiresAt,
+    onExpire
+  );
+  return (
+    <UndoFade deadline={deadline}>
+      <UndoRowBody offer={offer} onUndo={onUndo} first={first}>
+        <UndoCountdown deadline={deadline} />
+      </UndoRowBody>
+    </UndoFade>
+  );
+}
+
+/** The row without its window — hook-free, so a suite can walk its tree. */
+export function UndoRowBody({
+  offer,
+  onUndo,
+  first = false,
+  children,
+}: {
+  offer: UndoWords;
+  onUndo: () => void;
+  first?: boolean;
+  /** Drawn under the row: the window's line. */
+  children?: ReactNode;
 }) {
   return (
     <View className={first ? 'mt-2' : 'mt-3'}>
@@ -71,6 +113,7 @@ export function UndoRow({
           </>
         )}
       </View>
+      {children}
     </View>
   );
 }

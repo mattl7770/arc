@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 /**
  * Headless test of SAVING AT ONCE (owner's decision, 2026-10-21, against the
  * recommendation; docs/decisions.md "Simple logs save at once, with Undo"):
@@ -48,6 +49,7 @@ import {
   SAVED_AT_ONCE_FIELD,
   autoSaveTurn,
   clearUndoOffers,
+  closeOpenUndos,
   runGatedTool,
   undoKeyFor,
   undoOfferFor,
@@ -455,6 +457,30 @@ console.log('A4. Undo refuses after the record changed, or once it is gone');
 }
 
 // =============================================================================
+console.log('A4b. the next message closes the open Undos; taken and refused ones keep their line (round 4 U2)');
+{
+  const keys = Object.values(saved).map((s) => s.key).filter(Boolean);
+  const before = new Map(keys.map((k) => [k, undoOfferFor(k)?.state]));
+  const open = keys.filter((k) => before.get(k) === 'open');
+  closeOpenUndos();
+  open.length > 0 && open.every((k) => undoOfferFor(k) === undefined)
+    ? ok(`${open.length} open Undo(s) closed: their receipts stay, their buttons go`)
+    : bad('open undos not closed', JSON.stringify([...before]));
+  keys
+    .filter((k) => before.get(k) !== 'open')
+    .every((k) => undoOfferFor(k)?.state === before.get(k))
+    ? ok('an Undo already taken or refused keeps its state, so its line still says so')
+    : bad('closed a settled undo');
+  const chat = readFileSync(new URL('../src/hooks/use-coach-chat.ts', import.meta.url), 'utf8');
+  /closeOpenUndos\(\);\s*const id = appendMessage\(db, conversationId, 'user', trimmed\);/.test(chat)
+    ? ok('sending a message is what closes them (use-coach-chat send)')
+    : bad('send does not close the undos');
+  const line = readFileSync(new URL('../src/components/coach/saved-at-once-line.tsx', import.meta.url), 'utf8');
+  !/from '@\/components\/ui\/undo-countdown'|<Undo(Countdown|Window|Fade)|setTimeout\(/.test(line)
+    ? ok('the saved-at-once line has no timer and no countdown line: it does not fade')
+    : bad('saved-at-once line fades');
+}
+
 console.log('A5. the setting OFF puts every write back behind a card');
 {
   setSaveLogsAtOnce(db, false);

@@ -52,7 +52,7 @@
  * ## Delete and its Undo (69)
  *
  * The review sheet's rule (src/lib/nutrition/review-undo.ts): one offer at a
- * time, no timer, and the Undo stands only while putting the set back is
+ * time, gone after eight seconds (round 4 U1), and the Undo stands only while putting the set back is
  * exact — the block still holds exactly the sets the removal left. Editing a
  * figure on another row does not close it; adding or removing a set does.
  * Supersets are untouched by construction: a bind lives on the BLOCK and a

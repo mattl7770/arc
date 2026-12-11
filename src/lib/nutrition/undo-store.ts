@@ -11,14 +11,22 @@
  * no database, no native, no UI; what an Undo DOES arrives as closures, built
  * over the repository's own functions (src/lib/nutrition/undo-offers.ts).
  *
- * ## The window — the precedent, and where this differs from it
+ * ## The window
  *
- * The precedent is the Log tab's water Undo (src/components/log/quick-add-grid.tsx):
- * no timer — *"an affordance you have to race is worse than one that waits"* —
- * and replaced by the next write. Both hold here: there is no timer, and the
- * next removal or combine replaces the offer (settling the one before it).
+ * **Eight seconds** ({@link UNDO_WINDOW_MS}; owner, round 4 U1, 2026-12-11:
+ * *"every Undo fades after 8 seconds, with a thin shrinking line"*). Until then
+ * there was no timer at all, on the reading that an affordance you have to
+ * race is worse than one that waits; on the phone a standing Undo row read as
+ * clutter that never left. The offer is stamped with `expiresAt` when it is
+ * offered and closes itself then (settled, like any close), and the row draws
+ * the time left as a thin line shrinking to nothing
+ * (src/components/ui/undo-countdown.tsx). A refused Undo gets a fresh eight
+ * seconds, so its sentence can be read. The one Undo that does not fade is the
+ * Coach's saved-at-once line, which never enters this slot (U2,
+ * src/components/coach/saved-at-once-line.tsx).
  *
- * One rule is added: **the offer closes when the screen showing it is left.**
+ * The next removal or combine still replaces the offer (settling the one
+ * before it), and **the offer still closes when the screen showing it is left.**
  * The day list closes a list offer when it loses focus; the meal screen closes
  * an item offer when it does. Two reasons, both about what an Undo would
  * otherwise put back:
@@ -108,6 +116,9 @@ export type UndoOffer = {
   /** Set once the Undo was tried and refused; the row then reads `refusal`
    *  and offers nothing. Never set by a caller. */
   refused?: true;
+  /** When the offer closes on its own (epoch ms). Stamped by `offerUndo`;
+   *  never set by a caller. */
+  expiresAt?: number;
 };
 
 /** What an Undo row draws — the words of an offer, without its scope or its
@@ -115,7 +126,35 @@ export type UndoOffer = {
  *  draft removal (src/lib/nutrition/review-undo.ts), which lives in the
  *  screen's own state and never in this slot. */
 export type UndoWords = Pick<UndoOffer, 'icon' | 'said' | 'figure' | 'spoken'> &
-  Partial<Pick<UndoOffer, 'refusal' | 'refused'>>;
+  Partial<Pick<UndoOffer, 'refusal' | 'refused' | 'expiresAt'>>;
+
+/** How long every Undo stands before it fades (round 4 U1). */
+export const UNDO_WINDOW_MS = 8_000;
+
+/** The clock the slot's window runs on — injectable so the suites need not wait. */
+export type UndoClock = {
+  now: () => number;
+  setTimeout: (fn: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+};
+
+const SYSTEM_CLOCK: UndoClock = {
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => {
+    const handle = setTimeout(fn, ms);
+    // Under node a pending window must not hold the process open.
+    (handle as { unref?: () => void }).unref?.();
+    return handle;
+  },
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+let clock: UndoClock = SYSTEM_CLOCK;
+
+/** Swap the clock (tests), or restore the system one with null. */
+export function setUndoClock(next: UndoClock | null): void {
+  clock = next ?? SYSTEM_CLOCK;
+}
 
 /**
  * The words for one food removed — "Removed Greek yogurt · 150 kcal", and
@@ -138,8 +177,25 @@ export function removalWords(
 type Listener = () => void;
 
 let current: UndoOffer | null = null;
+let timer: unknown = null;
 const listeners = new Set<Listener>();
 const nothing = (): void => {};
+
+function disarm(): void {
+  if (timer !== null) clock.clearTimeout(timer);
+  timer = null;
+}
+
+/** Stamp the offer's window and start it; the slot closes it when it runs out. */
+function armed(offer: UndoOffer): UndoOffer {
+  disarm();
+  const stamped: UndoOffer = { ...offer, expiresAt: clock.now() + UNDO_WINDOW_MS };
+  timer = clock.setTimeout(() => {
+    timer = null;
+    if (current === stamped) closeUndo();
+  }, UNDO_WINDOW_MS);
+  return stamped;
+}
 
 function emit(): void {
   for (const listener of listeners) listener();
@@ -171,7 +227,7 @@ export function currentUndo(): UndoOffer | null {
 /** Offer an Undo for what was just done — settling the one before it. */
 export function offerUndo(offer: UndoOffer): void {
   const previous = current;
-  current = offer;
+  current = armed(offer);
   settleQuietly(previous);
   emit();
 }
@@ -182,6 +238,7 @@ export function closeUndo(match?: (scope: UndoScope) => boolean): void {
   if (!current || (match && !match(current.scope))) return;
   const closing = current;
   current = null;
+  disarm();
   settleQuietly(closing);
   emit();
 }
@@ -198,12 +255,13 @@ export function runUndo(): boolean {
   try {
     offer.undo();
     current = null;
+    disarm();
     emit();
     return true;
   } catch (error) {
     console.warn('[undo] could not put it back', error);
     settleQuietly(offer);
-    current = { ...offer, refused: true, undo: nothing, settle: nothing };
+    current = armed({ ...offer, refused: true, undo: nothing, settle: nothing });
     emit();
     return false;
   }

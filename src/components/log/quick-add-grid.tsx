@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { Block, Divider } from '@/components/ui/block';
 import { SectionLabel } from '@/components/ui/section-label';
+import { UndoWindow } from '@/components/ui/undo-countdown';
 import { palette } from '@/constants/theme';
 import { getDb } from '@/lib/db/client';
 import { todayISODate } from '@/lib/db/date';
@@ -124,9 +125,9 @@ import { WATER_QUICK_AMOUNTS } from '@/lib/log/water-amounts';
  *      has no other undo. So the strip under the vessels reports the write just
  *      made and offers **Undo**, which deletes by the id `logWater` handed back
  *      — it can only ever remove the glass it just wrote, never a neighbouring
- *      one. It carries no timer: the design system has no timing vocabulary, and
- *      an affordance you have to race is worse than one that waits. It is
- *      replaced by the next write.
+ *      one. It fades after eight seconds with a thin shrinking line (round 4
+ *      U1, src/components/ui/undo-countdown.tsx; no line or fade under Reduce
+ *      Motion), and the next write replaces it sooner.
  *
  * Conformed Set treatment — a **plate** holding boxed tiles, which is what the
  * sheet draws and, as of 2026-08-11, what the app draws again. The vessel row
@@ -432,22 +433,29 @@ export function QuickAddGrid({ onLogged }: { onLogged?: () => void }) {
       {/* The receipt. It reports the write in mono because it is a measurement,
           and offers the one correction the Log tab cannot otherwise make. */}
       {undo ? (
-        <View className="mt-3">
-          <Divider />
-          <View className="mt-2 min-h-[44px] flex-row items-center gap-3">
-            <Ionicons name="water-outline" size={15} color={palette.inkSecondary} />
-            <Text className="flex-1 font-mono text-[11px] text-ink-secondary">
-              {`Logged ${undo.label}`}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Undo logging ${undo.label} of water`}
-              onPress={undoLast}
-              className="min-h-[44px] items-center justify-center px-2 active:opacity-60">
-              <Text className="font-label text-[12px] font-semibold text-ink">Undo</Text>
-            </Pressable>
+        <UndoWindow
+          windowKey={undo}
+          onExpire={() => {
+            const expired = undo;
+            setUndo((current) => (current === expired ? null : current));
+          }}>
+          <View className="mt-3">
+            <Divider />
+            <View className="mt-2 min-h-[44px] flex-row items-center gap-3">
+              <Ionicons name="water-outline" size={15} color={palette.inkSecondary} />
+              <Text className="flex-1 font-mono text-[11px] text-ink-secondary">
+                {`Logged ${undo.label}`}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Undo logging ${undo.label} of water`}
+                onPress={undoLast}
+                className="min-h-[44px] items-center justify-center px-2 active:opacity-60">
+                <Text className="font-label text-[12px] font-semibold text-ink">Undo</Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
+        </UndoWindow>
       ) : null}
     </Block>
   );
