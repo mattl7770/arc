@@ -26,6 +26,7 @@
  */
 import type { ChatMessage } from '@/types/coach';
 
+import { PHOTO_REPLAY_MESSAGES, photoStandIn, userContentWithImages } from './chat-photos';
 import type { WireMessage } from './model-client';
 import { TRUNCATION_MARKER, type CoachToolCall } from './types';
 import { activeUsagePolicy, type UsagePolicy } from './usage-policy';
@@ -122,8 +123,10 @@ export function buildWireHistory(
       // text). Kept as null so such a turn inherits its neighbour's day rather
       // than inventing a boundary.
       daysAgo: Number.isFinite(m.createdAt) ? today - localDayIndex(m.createdAt) : null,
+      // Photos he sent (round 4, C6). A photo with no words is still a turn.
+      images: m.role === 'user' ? (m.images ?? []) : [],
     }))
-    .filter((m) => m.content.length > 0);
+    .filter((m) => m.content.length > 0 || m.images.length > 0);
 
   // The API requires the first message to be a user turn — the window boundary
   // can land mid-pair, so shed any leading assistant turns. Done BEFORE the day
@@ -149,11 +152,13 @@ export function buildWireHistory(
   // model has to make is about elapsed time, and "3 days ago" states that
   // directly while "2026-08-11" makes it do arithmetic against another block.
   let previousDay: number | null = null;
-  const messages: WireMessage[] = dated.map(({ role, content, daysAgo }) => {
-    if (daysAgo === null || daysAgo === previousDay) return { role, content };
-    previousDay = daysAgo;
-    return { role, content: `[${ageLabel(daysAgo)}]\n${content}` };
-  });
+  const messages: (WireMessage & { content: string })[] = dated.map(
+    ({ role, content, daysAgo }) => {
+      if (daysAgo === null || daysAgo === previousDay) return { role, content };
+      previousDay = daysAgo;
+      return { role, content: `[${ageLabel(daysAgo)}]\n${content}` };
+    }
+  );
 
   // Everything older than the window is gone unless it was summarised. Fold it
   // into the first user turn rather than adding a synthetic message, so the
@@ -165,5 +170,19 @@ export function buildWireHistory(
       content: `[Earlier in this conversation: ${summary}]\n\n${messages[0]!.content}`,
     };
   }
-  return messages;
+
+  // PHOTOS (round 4, C6, src/lib/ai/chat-photos.ts): sent while the turn is
+  // recent, a one-line stand-in after. Done last, so the day stamp and the
+  // summary above are folded into the text the images sit in front of.
+  return messages.map((message, index): WireMessage => {
+    const images = dated[index]!.images;
+    if (images.length === 0) return message;
+    if (index >= messages.length - PHOTO_REPLAY_MESSAGES) {
+      return { role: message.role, content: userContentWithImages(message.content, images) };
+    }
+    return {
+      role: message.role,
+      content: `${message.content}\n${photoStandIn(images.length)}`.trim(),
+    };
+  });
 }

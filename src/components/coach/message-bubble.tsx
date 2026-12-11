@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 
 import { palette } from '@/constants/theme';
 import { clockFromISO, dayParts, logicalDate, todayISODate } from '@/lib/db/date';
@@ -299,9 +299,33 @@ export function MessageBubble({ message, onRetry, onUndo }: Props) {
       <Turn clock={clock} date={date}>
         <View className="max-w-[85%] self-end">
           <Speaker who="You" clock={clock} date={date} tone="accent" align="right" />
-          <View className="bg-pine px-3.5 py-2.5">
-            <Text className="font-serif text-[15px] leading-6 text-pine-on">{message.content}</Text>
-          </View>
+          {/* Photos he sent with it (round 4, C6), kept in the thread (0070).
+              Drawn at their own aspect where the downscale reported it. */}
+          {message.images && message.images.length > 0 ? (
+            <View className="mb-1.5 flex-row flex-wrap justify-end gap-1.5">
+              {message.images.map((image, index) => (
+                <Image
+                  key={index}
+                  source={{ uri: `data:image/jpeg;base64,${image.base64Jpeg}` }}
+                  accessibilityLabel={`Photo ${index + 1} you sent`}
+                  style={{
+                    width: 160,
+                    height:
+                      image.width && image.height
+                        ? Math.round((160 * image.height) / image.width)
+                        : 160,
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+          {message.content.length > 0 ? (
+            <View className="bg-pine px-3.5 py-2.5">
+              <Text className="font-serif text-[15px] leading-6 text-pine-on">
+                {message.content}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </Turn>
     );

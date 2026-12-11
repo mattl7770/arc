@@ -11010,6 +11010,21 @@ console.log('\n51. Round 4 — the Journal (C9), Data’s new row');
   refute('journal (one entry)', one, ['No entries yet.', 'signal-']);
   expect('data tab (journal row)', render('data tab (journal row)', DataScreen), ['Journal']);
   db.run('DELETE FROM log_entries WHERE id = ?', [id]);
+
+  // C6 / C7: the composer's photo button, and the mic in the send slot while
+  // the field is empty. Neither takes the accent.
+  const { ChatInput } = await import('../src/components/coach/chat-input.tsx');
+  const composer = render('chat input (empty)', ChatInput, {}, { onSend: () => {} });
+  expect('chat input (empty)', composer, ['Add a photo', 'Dictate a message']);
+  refute('chat input (empty)', composer, ['aria-label="Send"', 'bg-pine']);
+  const seeded = render('chat input (text)', ChatInput, {}, { onSend: () => {}, initialText: 'hi' });
+  expect('chat input (text)', seeded, ['aria-label="Send"']);
+  refute('chat input (text)', seeded, ['Dictate a message']);
+  // The Log box's mic is live dictation now, not the stub line.
+  const { CommandField } = await import('../src/components/log/command-field.tsx');
+  const field = render('command field', CommandField, {}, { onLogged: () => {} });
+  expect('command field', field, ['Dictate an entry']);
+  refute('command field', field, ['Voice capture arrives']);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

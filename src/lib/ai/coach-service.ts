@@ -9,6 +9,7 @@ import { apiKeyStore } from './api-key-store';
 import { buildCoachSystemPrompt } from './system-prompt';
 import { buildTurnContext } from './turn-context';
 import { buildWireHistory } from './history-window';
+import { PHOTO_TURN_NOTE, turnHasPhoto } from './chat-photos';
 import { deviceRegion, regionLine } from './region';
 import { activeUsagePolicy } from './usage-policy';
 import {
@@ -142,13 +143,18 @@ export async function streamCoachReply(
   // the switch is on and the turn answers a message of his; otherwise every
   // write goes to a card, exactly as before (write-gate.ts module note).
   const latest = history[history.length - 1];
+  // A photo turn never saves at once (round 4, C6): what is read off a photo
+  // is the model's estimate, not his words, so every write goes to the card.
+  const photo = turnHasPhoto(history);
   const autoSave =
-    options.confirmWrite && latest?.role === 'user' && getSaveLogsAtOnce(db)
+    options.confirmWrite && latest?.role === 'user' && !photo && getSaveLogsAtOnce(db)
       ? autoSaveTurn(latest.content, options.superseded)
       : undefined;
-  // A retry's own line, in the uncached block after the breakpoint: the
-  // cached prefix (system prompt + tool schemas) stays byte-identical.
+  // A retry's own line, and a photo turn's, in the uncached block after the
+  // breakpoint: the cached prefix (system prompt + tool schemas) stays
+  // byte-identical.
   const retried = supersededWritesNote(options.superseded ?? []);
+  const extra = [retried, photo ? PHOTO_TURN_NOTE : null].filter((line): line is string => !!line);
   const turnContext = buildTurnContext(db, clock(), {
     region: regionLine(deviceRegion()),
     calendar,
@@ -174,7 +180,7 @@ export async function streamCoachReply(
       // which is when the prompt is built and sent; a tool call minutes later
       // reads the clock again for itself (below) rather than inheriting this
       // instant.
-      systemContext: retried ? `${turnContext}\n\n${retried}` : turnContext,
+      systemContext: extra.length > 0 ? `${turnContext}\n\n${extra.join('\n\n')}` : turnContext,
       messages,
       tools: toWireTools(COACH_TOOLS),
       // The provider's web search, whenever the model judges it helps (the

@@ -86,9 +86,12 @@ export function appendMessage(
   role: AiMessageRole,
   content: string,
   toolCalls: CoachToolCall[] | null = null,
-  turnOutcome: AiTurnOutcome = 'complete'
+  turnOutcome: AiTurnOutcome = 'complete',
+  /** Photos sent with a user message (0070), in order. Same transaction. */
+  images: readonly MessageImageInput[] = []
 ): string {
   const id = newId(db);
+  const imageIds = images.map(() => newId(db));
   db.transaction(() => {
     db.run(
       'INSERT INTO ai_messages (id, conversation_id, role, content, tool_calls, turn_outcome) VALUES (?, ?, ?, ?, ?, ?)',
@@ -101,10 +104,56 @@ export function appendMessage(
         turnOutcome,
       ]
     );
+    images.forEach((image, position) => {
+      db.run(
+        'INSERT INTO ai_message_images (id, message_id, position, data, width, height) VALUES (?, ?, ?, ?, ?, ?)',
+        [imageIds[position]!, id, position, image.base64Jpeg, image.width, image.height]
+      );
+    });
     // Touch the parent so "latest conversation" reflects activity, not creation.
     db.run('UPDATE ai_conversations SET updated_at = updated_at WHERE id = ?', [conversationId]);
   });
   return id;
+}
+
+/** A photo as {@link appendMessage} stores it (0070). */
+export type MessageImageInput = {
+  base64Jpeg: string;
+  width: number | null;
+  height: number | null;
+};
+
+/**
+ * The photos of the given messages, keyed by message id, each list in order.
+ * Messages with none are absent from the map.
+ */
+export function listMessageImages(
+  db: Database,
+  messageIds: readonly string[]
+): Map<string, MessageImageInput[]> {
+  const out = new Map<string, MessageImageInput[]>();
+  if (messageIds.length === 0) return out;
+  // Chunked: SQLite caps bound parameters, and a page of the thread is 100.
+  for (let i = 0; i < messageIds.length; i += 200) {
+    const chunk = messageIds.slice(i, i + 200);
+    const rows = db.all<{
+      message_id: string;
+      data: string;
+      width: number | null;
+      height: number | null;
+    }>(
+      `SELECT message_id, data, width, height FROM ai_message_images
+        WHERE message_id IN (${chunk.map(() => '?').join(', ')})
+        ORDER BY message_id, position`,
+      [...chunk]
+    );
+    for (const row of rows) {
+      const list = out.get(row.message_id) ?? [];
+      list.push({ base64Jpeg: row.data, width: row.width, height: row.height });
+      out.set(row.message_id, list);
+    }
+  }
+  return out;
 }
 
 /**

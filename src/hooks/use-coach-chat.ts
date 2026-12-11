@@ -25,6 +25,7 @@ import {
   keepUnsentTail,
   landedWriteCalls,
   landedWriteReceipts,
+  listMessageImages,
   listRecentMessages,
   markSupersededTurns,
   outcomeForStopReason,
@@ -32,7 +33,8 @@ import {
   setConversationTitle,
 } from '@/lib/db/repositories/ai-chat';
 import { INCOMPLETE_TURN_OUTCOMES, type AiTurnOutcome } from '@/lib/db/types';
-import type { ChatMessage, PendingWrite } from '@/types/coach';
+import type { ChatImage, ChatMessage, PendingWrite } from '@/types/coach';
+import { MAX_PHOTOS_PER_MESSAGE } from '@/lib/ai/chat-photos';
 
 /**
  * A thread turn as this hook models it: the base view-model (src/types/coach.ts)
@@ -119,7 +121,8 @@ export type CoachChat = {
    * WHICH request; a stale id (double-tap racing the next gate) is ignored.
    */
   resolveWrite: (id: number, approved: boolean) => void;
-  send: (text: string) => void;
+  /** Send a message, with up to three photos (round 4, C6). */
+  send: (text: string, images?: ChatImage[]) => void;
   /**
    * Undo a write that saved at once, by its {@link SavedAtOnceView.key}: the
    * row comes out through its own domain's delete, or the line says why not.
@@ -258,30 +261,38 @@ const THREAD_PAGE_SIZE = 100;
 
 /** Load the persisted thread as view-models (conversational roles only). */
 function loadThread(conversationId: string): CoachChatMessage[] {
-  return listRecentMessages(getDb(), conversationId, THREAD_PAGE_SIZE)
-    .filter((row) => row.role === 'user' || row.role === 'assistant')
-    .map((row) => {
-      const calls = parseToolCalls(row.tool_calls);
-      const tools = toolChips(calls);
-      const { writes, undos, declined, phantomWrite } = writeFidelity(row.content, calls);
-      return {
-        id: row.id,
-        role: row.role as ChatMessage['role'],
-        content: row.content,
-        createdAt: Date.parse(row.created_at),
-        outcome: row.turn_outcome,
-        persisted: true,
-        ...(tools.length > 0 ? { tools } : {}),
-        ...(writes.length > 0 ? { writes } : {}),
-        ...undosField(undos),
-        ...(declined.length > 0 ? { declined } : {}),
-        ...(row.role === 'assistant' && phantomWrite ? { phantomWrite } : {}),
-        // The raw record, kept so the NEXT turn can replay this turn's tool
-        // digest (src/lib/ai/history-window.ts) without re-reading the thread.
-        // Never rendered — `tools` above is what the chips show.
-        ...(calls.length > 0 ? { toolCalls: calls } : {}),
-      };
-    });
+  const rows = listRecentMessages(getDb(), conversationId, THREAD_PAGE_SIZE).filter(
+    (row) => row.role === 'user' || row.role === 'assistant'
+  );
+  // The photos he sent (0070), read for the page in one pass.
+  const photos = listMessageImages(
+    getDb(),
+    rows.filter((row) => row.role === 'user').map((row) => row.id)
+  );
+  return rows.map((row) => {
+    const images = photos.get(row.id);
+    const calls = parseToolCalls(row.tool_calls);
+    const tools = toolChips(calls);
+    const { writes, undos, declined, phantomWrite } = writeFidelity(row.content, calls);
+    return {
+      id: row.id,
+      role: row.role as ChatMessage['role'],
+      content: row.content,
+      createdAt: Date.parse(row.created_at),
+      outcome: row.turn_outcome,
+      persisted: true,
+      ...(tools.length > 0 ? { tools } : {}),
+      ...(writes.length > 0 ? { writes } : {}),
+      ...undosField(undos),
+      ...(declined.length > 0 ? { declined } : {}),
+      ...(row.role === 'assistant' && phantomWrite ? { phantomWrite } : {}),
+      // The raw record, kept so the NEXT turn can replay this turn's tool
+      // digest (src/lib/ai/history-window.ts) without re-reading the thread.
+      // Never rendered — `tools` above is what the chips show.
+      ...(calls.length > 0 ? { toolCalls: calls } : {}),
+      ...(images && images.length > 0 ? { images } : {}),
+    };
+  });
 }
 
 /**
@@ -564,15 +575,18 @@ export function useCoachChat(options: CoachChatOptions = {}): CoachChat {
   );
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, images: ChatImage[] = []) => {
       const trimmed = text.trim();
-      if (trimmed.length === 0 || busyRef.current) return;
+      const photos = images.slice(0, MAX_PHOTOS_PER_MESSAGE);
+      if ((trimmed.length === 0 && photos.length === 0) || busyRef.current) return;
 
       const db = getDb();
       const isFirstMessage = messagesRef.current.length === 0;
-      const id = appendMessage(db, conversationId, 'user', trimmed);
+      // The photos land with the row, in one transaction (0070), so the thread
+      // and the encrypted backup hold them from the moment he pressed send.
+      const id = appendMessage(db, conversationId, 'user', trimmed, null, 'complete', photos);
       if (isFirstMessage) {
-        setConversationTitle(db, conversationId, trimmed.slice(0, 64));
+        setConversationTitle(db, conversationId, (trimmed || 'Photo').slice(0, 64));
       }
 
       const userMessage: CoachChatMessage = {
@@ -582,6 +596,7 @@ export function useCoachChat(options: CoachChatOptions = {}): CoachChat {
         createdAt: Date.now(),
         outcome: 'complete',
         persisted: true,
+        ...(photos.length > 0 ? { images: photos } : {}),
       };
       const history = [...messagesRef.current, userMessage];
       setMessages(history);
