@@ -17,6 +17,8 @@
 > - **Learning** is migration **0067 `day_plan_events`** — `shown`, `started`, `dismissed`, `done`, `expired`, `replaced`, keyed by the plan that produced them — summarised to the pass as 14-day counts, never as a weight in code.
 > - The turn-context "next" fix (§1.3) shipped: the chat Coach's state block now names what Home actually shows.
 >
+> **Round 4 (2026-12-11):** a fourth verb, `PLAN PICK <t-tag> <n | REST> | reason`, chooses today's session of a protocol rotation or a rest day, without a card. It is not a plan item. See `docs/spikes/protocol-workouts-rotations.md` §4.
+>
 > Q2 ("which prompts ship first") is moot: there are no prompts. §5 (training learning) is Track 2 item 3 and is not part of this build.
 >
 > **Review fixes (2026-10-21, `db/smart-day.test.mjs` §3b).** What the first build got wrong about the record, and how each now reads:

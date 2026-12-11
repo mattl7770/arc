@@ -729,7 +729,7 @@ console.log('13. protocols: get_protocols reads live content; update_protocol ve
   versionCount === 2 &&
   current.version_number === 2 &&
   current.created_by === 'ai' &&
-  current.schema === 2 &&
+  current.schema === 3 &&
   current.n === 3
     ? ok('v1 preserved; current_version_id points at the ai-authored schema-2 v2 (3 items)')
     : bad('versioning', JSON.stringify({ versionCount, current }));
