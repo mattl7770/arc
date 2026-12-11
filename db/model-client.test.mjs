@@ -838,6 +838,12 @@ console.log('13. the request carries the search tool only when asked, on a model
   wire.system[0].text === MEAL_ESTIMATION_SYSTEM_PROMPT
     ? ok('…the region and the privacy rule ride the UNCACHED context block, the prompt untouched')
     : bad('estimator context', JSON.stringify(wire.system));
+  // Round 4, L1: a named restaurant, chain or brand is looked up, firmly.
+  wire.system[1].text.includes('names a restaurant, chain or brand, you MUST search') &&
+  wire.system[1].text.includes('price them from what you find') &&
+  !wire.system[1].text.startsWith('Web search is available: use it when')
+    ? ok('L1: a named restaurant, chain or brand MUST be searched before it is priced')
+    : bad('L1 wording', wire.system[1].text);
 
   const estimatorOff = buildMealEstimationRequest(
     { kind: 'text', description: 'a Big Mac' },

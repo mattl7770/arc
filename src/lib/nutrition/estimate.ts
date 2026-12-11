@@ -360,10 +360,19 @@ export function estimatorContext(options: EstimatorOptions): {
     lines.push(`${options.region}. Price a chain or branded item from that country's menu.`);
   }
   if (options.webSearch) {
+    // Round 4, L1 (the owner: the logger "did not look up Carl's Jr"). The old
+    // line was permissive ("use it when a published figure beats an
+    // estimate"), so a named chain could be priced from memory. A named
+    // restaurant, chain or brand is now a lookup, every time; everything else
+    // keeps the old judgment. Wording only: the effort and the cap are as
+    // they were. This block is uncached context, so it costs the prompt's
+    // ceiling nothing.
     lines.push(
-      'Web search is available: use it when a published figure (a chain menu, a product label) ' +
-        'beats an estimate. A query names only the food and the place, never anything about the ' +
-        'person. Your reply is still ONLY the JSON object.'
+      'Web search is available. When the meal names a restaurant, chain or brand, you MUST ' +
+        'search for its published figures (the menu, the nutrition page, the label) before ' +
+        'you price those items, and price them from what you find. Otherwise search when a ' +
+        'published figure beats an estimate. A query names only the food and the place, never ' +
+        'anything about the person. Your reply is still ONLY the JSON object.'
     );
   }
   return {
