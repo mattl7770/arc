@@ -48,6 +48,7 @@ import {
   describeNudgePlan,
   getNudge,
   markNudgeDelivered,
+  settleNudges,
 } from '@/lib/db/repositories/coach-nudges';
 import { applyDayPlan } from '@/lib/db/repositories/day-plan';
 import { listActiveReminders } from '@/lib/db/repositories/reminders';
@@ -70,6 +71,7 @@ import {
   getPassState,
   markPassRan,
   recordCheckin,
+  stampPassRun,
 } from './pass-schedule';
 import { dueWeekly } from './weekly-review';
 import { runWeeklyIfDue, type WeeklyOutcome } from './weekly-runner';
@@ -200,7 +202,11 @@ function choosePass(db: Database, now: Date): PassPlan | null {
       }
     }
   }
-  return due ? { trigger: due, consumesDay: true, request: null, checkinKey: null } : null;
+  // A replan is a second look at the pending notifications, not the day's
+  // look: it stamps nothing but its own allowance (pass-schedule.ts).
+  return due
+    ? { trigger: due, consumesDay: due.kind !== 'replan', request: null, checkinKey: null }
+    : null;
 }
 
 export const coachPassStore = {
@@ -365,6 +371,17 @@ export const coachPassStore = {
       }
       // ===== end Weekly review
 
+      // A nudge whose thing is already done is cancelled before anything is
+      // decided (round 4, C4), so the replan trigger and the pass's pending
+      // list both see what will really buzz.
+      let settled = false;
+      try {
+        settled = settleNudges(db, now).length > 0;
+      } catch {
+        // A settle that throws leaves the nudge; the resync tries again.
+      }
+      if (settled) void syncReminderNotifications(db);
+
       const hadRequest = request !== null;
       plan = choosePass(db, now);
       if (!plan) {
@@ -401,6 +418,8 @@ export const coachPassStore = {
         if (plan.request) resolveCheckin(plan.request, 'offline');
         return 'offline';
       }
+      // It reached the model: what is "new" for the next replan starts here.
+      stampPassRun(db, now, plan.trigger.kind === 'replan');
 
       // The nudge lines, through the rules, into rows. See coach-nudges.ts for
       // what a pass's lines do to what is already pending.

@@ -49,7 +49,12 @@
 import { checkinKey, getPassState } from '@/lib/ai/pass-schedule';
 import type { Database } from '@/lib/db/database';
 import { getDayStartsAt, todayISODate } from '@/lib/db/date';
-import { getNudge, getNudgeSettings, upcomingNudges } from '@/lib/db/repositories/coach-nudges';
+import {
+  getNudge,
+  getNudgeSettings,
+  settleNudges,
+  upcomingNudges,
+} from '@/lib/db/repositories/coach-nudges';
 import { plannedItemRowsOn } from '@/lib/db/repositories/mission';
 import { listActiveReminders } from '@/lib/db/repositories/reminders';
 import type { ReminderRow } from '@/lib/reminders/types';
@@ -812,6 +817,13 @@ async function runReminderSyncPass(
     failed: false,
     cleared: [],
   };
+  // A Coach nudge whose thing is done is cancelled first (round 4, C4): every
+  // tick, skip and session that ends in this resync takes its buzz with it.
+  try {
+    settleNudges(db, now, getDayStartsAt());
+  } catch {
+    // Best-effort, like the rest of the pass; the nudge stays scheduled.
+  }
   if (!result.moduleAvailable) {
     lastSync = result;
     return result;

@@ -28,7 +28,7 @@
  */
 import type { Database } from '@/lib/db/database';
 import { forwardCursor, getDayStartsAt, logicalDate, todayISODate } from '@/lib/db/date';
-import { getNudgeSettings } from '@/lib/db/repositories/coach-nudges';
+import { getNudgeSettings, upcomingNudges } from '@/lib/db/repositories/coach-nudges';
 import { timezoneChangesOn } from '@/lib/db/repositories/day-meta';
 import { dueScreenings, upcomingAppointments } from '@/lib/db/repositories/screenings';
 import { getOrCreateUser } from '@/lib/db/repositories/user';
@@ -36,6 +36,7 @@ import { clockOf, inQuietHours } from '@/lib/notifications/nudge-plan';
 
 import { computeFindings } from './findings';
 import { computeInsights } from './insights';
+import { activeUsageResolution } from './usage-policy';
 import type { PassTrigger } from './coach-pass';
 
 export type PassState = {
@@ -65,6 +66,15 @@ export type PassState = {
    * Not a trigger: a new finding waits for the next pass.
    */
   seenFindings: string[];
+  /**
+   * ISO instant the last pass that reached the model STARTED (round 4, C4) —
+   * any kind. New data is data created after it, and the replan waits
+   * {@link REPLAN_MIN_GAP_MIN} from it.
+   */
+  lastRunAt: string | null;
+  /** The logical day {@link PassState.replans} counts, and the count. */
+  replanDay: string | null;
+  replans: number;
 };
 
 const EMPTY: PassState = {
@@ -74,6 +84,9 @@ const EMPTY: PassState = {
   lastSpoke: null,
   checkins: [],
   seenFindings: [],
+  lastRunAt: null,
+  replanDay: null,
+  replans: 0,
 };
 
 /** The evening pass is the first open at or after this wall-clock time. */
@@ -115,6 +128,10 @@ export function getPassState(db: Database): PassState {
     lastSpoke: typeof record.lastSpoke === 'string' ? record.lastSpoke : null,
     checkins: strings(record.checkins),
     seenFindings: strings(record.seenFindings),
+    lastRunAt: typeof record.lastRunAt === 'string' ? record.lastRunAt : null,
+    replanDay: typeof record.replanDay === 'string' ? record.replanDay : null,
+    replans:
+      typeof record.replans === 'number' && Number.isFinite(record.replans) ? record.replans : 0,
   };
 }
 
@@ -333,7 +350,86 @@ export function duePass(db: Database, now: Date = new Date()): PassTrigger | nul
   if (fresh.length > 0) {
     return { kind: 'signal', detail: fresh.map((signal) => signal.label).join('; ') };
   }
-  return null;
+  // After a signal: a signal pass sees the new data and the pending nudges too.
+  return dueReplan(db, now, state);
+}
+
+// --- The replan (round 4, C4) -------------------------------------------------------
+
+/** At most one replan this often, counted from the last pass of ANY kind. */
+export const REPLAN_MIN_GAP_MIN = 30;
+/** At most this many replans a logical day (owner, 2026-12-11). */
+export const REPLANS_PER_DAY = 6;
+
+/**
+ * What landed since `since` that a planned notification may be about — the
+ * owner's list: a workout, a meal, a status, a ticked row. Labels for the
+ * pass; nothing here weighs them.
+ */
+export function newDataSince(db: Database, since: string): string[] {
+  const count = (sql: string) => db.get<{ n: number }>(sql, [since])?.n ?? 0;
+  const found: string[] = [];
+  const workouts = count('SELECT COUNT(*) AS n FROM workouts WHERE created_at > ?');
+  const meals = count('SELECT COUNT(*) AS n FROM meals WHERE created_at > ?');
+  const statuses = count('SELECT COUNT(*) AS n FROM day_statuses WHERE updated_at > ?');
+  const ticked = count(
+    `SELECT COUNT(*) AS n FROM log_entries
+     WHERE status IN ('completed', 'skipped') AND updated_at > ?`
+  );
+  if (workouts > 0) found.push(workouts === 1 ? 'a workout logged' : `${workouts} workouts logged`);
+  if (meals > 0) found.push(meals === 1 ? 'a meal logged' : `${meals} meals logged`);
+  if (statuses > 0) found.push('a status set or changed');
+  if (ticked > 0)
+    found.push(ticked === 1 ? 'a row ticked or skipped' : `${ticked} rows ticked or skipped`);
+  return found;
+}
+
+/**
+ * Should new data wake one fresh look at the pending notifications? Only WHEN
+ * is decided here; whether to keep, rewrite or drop them is the pass's.
+ *
+ *   - nudges on, and at least one still ahead that will buzz;
+ *   - a pass has run before (its start is what "new" is measured from), at
+ *     least {@link REPLAN_MIN_GAP_MIN} minutes ago;
+ *   - fewer than {@link REPLANS_PER_DAY} replans today;
+ *   - not Lean. Lean is how ARC ran before the usage policy, which had no
+ *     replan, and the soft daily budget drops the rest of the day to Lean —
+ *     so the budget and the spend ledger stop replans with everything else;
+ *   - a workout, meal, status or ticked row created since that pass started.
+ *
+ * Foreground only, like every pass: iOS gives ARC no background time.
+ */
+export function dueReplan(
+  db: Database,
+  now: Date,
+  state: PassState = getPassState(db)
+): PassTrigger | null {
+  if (!getNudgeSettings(db).enabled) return null;
+  if (state.lastRunAt === null) return null;
+  const since = Date.parse(state.lastRunAt);
+  if (!Number.isFinite(since) || now.getTime() - since < REPLAN_MIN_GAP_MIN * 60_000) return null;
+  const today = todayISODate(now);
+  if (state.replanDay === today && state.replans >= REPLANS_PER_DAY) return null;
+  if (activeUsageResolution().effective === 'lean') return null;
+  if (upcomingNudges(db, now).length === 0) return null;
+  const found = newDataSince(db, state.lastRunAt);
+  return found.length > 0 ? { kind: 'replan', detail: found.join('; ') } : null;
+}
+
+/**
+ * Stamp a pass that reached the model (any kind): its START, so data logged
+ * while it ran is still new to the next one. A replan also counts against the
+ * day's allowance.
+ */
+export function stampPassRun(db: Database, startedAt: Date, replan = false): void {
+  const state = getPassState(db);
+  const today = todayISODate(startedAt);
+  const replans = replan ? (state.replanDay === today ? state.replans : 0) + 1 : state.replans;
+  setPassState(db, {
+    ...state,
+    lastRunAt: startedAt.toISOString(),
+    ...(replan ? { replanDay: today, replans } : {}),
+  });
 }
 
 /**

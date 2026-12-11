@@ -19,6 +19,7 @@
  * (src/lib/db/repositories/coach-nudges.ts) reads the rows and hands them in;
  * db/coach-pass.test.mjs exercises every rule here directly.
  */
+import { plainLine } from '@/lib/ai/plain-voice';
 import { shiftISODate } from '@/lib/db/date';
 
 import { fireInstant } from './protocol-reminders';
@@ -151,7 +152,71 @@ export type ProposedNudge = {
   /** Wall clock, `HH:MM`. */
   time: string;
   body: string;
+  /**
+   * What the line said it is ABOUT, as written (`meal`, `m2`, `w1`), lowercased
+   * — absent when the line named nothing (round 4, C4). Resolved against the
+   * pass's tags into {@link ProposedNudge.about} by the repository.
+   */
+  aboutTag?: string;
+  /**
+   * The stable target the tag resolved to (0071 `coach_nudges.about`): a kind
+   * (`meal`), or `routine:` / `item:` / `row:` / `reminder:` plus an id. Null
+   * when the tag named nothing this pass was shown — the line is then refused
+   * ('unknown-about'), never kept with a guess.
+   */
+  about?: string | null;
 };
+
+/**
+ * The kinds a nudge may be ABOUT without a tag: settled by any row of that kind
+ * landing on the nudge's day after it was planned. Facts the pass can name; what
+ * a given nudge should be settled by is the model's call.
+ */
+export const NUDGE_ABOUT_KINDS = ['workout', 'meal', 'weight', 'water'] as const;
+export type NudgeAboutKind = (typeof NUDGE_ABOUT_KINDS)[number];
+
+export function isNudgeAboutKind(value: string): value is NudgeAboutKind {
+  return (NUDGE_ABOUT_KINDS as readonly string[]).includes(value);
+}
+
+/** A tag the pass was shown (src/lib/home/day-facts.ts `FactTag`), as much as an ABOUT needs. */
+export type AboutTag = {
+  tag: string;
+  kind: 'row' | 'routine' | 'reminder' | 'experiment';
+  id: string;
+};
+
+/**
+ * Resolve an ABOUT token to its stable target, or null when it names nothing
+ * this pass can settle. PURE: `itemOfRow` answers which protocol item a
+ * mission row came from (null for a one-off row), so a row named today can
+ * settle a nudge planned for tomorrow, when that item has a row of its own.
+ *
+ * An experiment tag is refused: nothing about an experiment is "done" in a way
+ * a notification could wait on.
+ */
+export function resolveAboutTag(
+  token: string,
+  tags: readonly AboutTag[],
+  itemOfRow: (rowId: string) => string | null
+): string | null {
+  const word = token.toLowerCase();
+  if (isNudgeAboutKind(word)) return word;
+  const tag = tags.find((candidate) => candidate.tag === word);
+  if (!tag) return null;
+  switch (tag.kind) {
+    case 'row': {
+      const item = itemOfRow(tag.id);
+      return item ? `item:${item}` : `row:${tag.id}`;
+    }
+    case 'routine':
+      return `routine:${tag.id}`;
+    case 'reminder':
+      return `reminder:${tag.id}`;
+    default:
+      return null;
+  }
+}
 
 export type NudgeReply = {
   /**
@@ -196,6 +261,11 @@ const NUDGE_LINE = /^[\s>*_`•-]*(?:\d{1,2}[.)]\s+)?[\s*_`]*NUDGE(?![A-Za-z])/;
 const LINE_MARKER = /^[\s>•-]*(?:\d{1,2}[.)]\s+)?/;
 const NONE_LINE = /^NUDGE:?\s+NONE[.!]?$/;
 const FULL_LINE = /^NUDGE:?\s+(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(.+)$/;
+/**
+ * `ABOUT <target>` straight after the time (round 4, C4). Capitals only, as the
+ * sentinel itself: a body that opens "About to train?" is words, not a tag.
+ */
+const ABOUT_PREFIX = /^ABOUT:?\s+([A-Za-z][A-Za-z0-9_-]*)[.,:;]?\s+(.+)$/;
 
 /**
  * The scaffolding a model puts round a block of lines: a code fence, a
@@ -299,7 +369,8 @@ function cleanBody(raw: string): string {
     .trim();
   const quoted = /^["“'‘](.*)["”'’]$/.exec(body);
   if (quoted) body = quoted[1]!.trim();
-  return body;
+  // Plain voice (round 4, C8): the lock screen shows the line as written.
+  return body.length > 0 ? plainLine(body) : body;
 }
 
 /**
@@ -341,10 +412,12 @@ export function parseNudgeReply(reply: string): NudgeReply {
       malformed.push(line.trim());
       continue;
     }
-    const [, y, m, d, hh, mm, rest] = match;
+    const [, y, m, d, hh, mm, tail] = match;
     const hour = Number(hh);
     const minute = Number(mm);
-    const body = cleanBody(rest!);
+    const about = ABOUT_PREFIX.exec(tail!);
+    const rest = about ? about[2]! : tail!;
+    const body = cleanBody(rest);
     if (!realDay(Number(y), Number(m), Number(d)) || hour > 23 || minute > 59 || body === '') {
       malformed.push(line.trim());
       continue;
@@ -353,6 +426,7 @@ export function parseNudgeReply(reply: string): NudgeReply {
       day: `${y}-${m}-${d}`,
       time: `${String(hour).padStart(2, '0')}:${mm}`,
       body,
+      ...(about ? { aboutTag: about[1]!.toLowerCase() } : {}),
     });
   }
 
@@ -400,7 +474,9 @@ export type NudgeRejection =
   | 'day-cap'
   /** Same slot or same words as one already planned or sent that day. */
   | 'duplicate'
-  | 'unplaceable';
+  | 'unplaceable'
+  /** It named an ABOUT this pass could not resolve (round 4, C4). Never kept with a guess. */
+  | 'unknown-about';
 
 export type PlannedNudge = ProposedNudge & { when: Date };
 
@@ -472,6 +548,10 @@ export function planNudges(input: PlanInput): PlanResult {
   const drop = (nudge: ProposedNudge, reason: NudgeRejection) => rejected.push({ nudge, reason });
 
   for (const nudge of input.proposals) {
+    if (nudge.aboutTag !== undefined && !nudge.about) {
+      drop(nudge, 'unknown-about');
+      continue;
+    }
     if (carriesNumber(nudge.body)) {
       drop(nudge, 'number');
       continue;
@@ -539,8 +619,11 @@ export type NudgeDirective = {
   clock: string;
   quietStart: string;
   quietEnd: string;
-  /** Still ahead — what the pass's lines would replace. */
-  pending: ProposedNudge[];
+  /**
+   * Still ahead — what the pass's lines would replace. `aboutLabel` is what a
+   * pending one is about, in words (C4): a tag means nothing to the next pass.
+   */
+  pending: (ProposedNudge & { aboutLabel?: string })[];
   /** Already out today, so it is not said twice. */
   sentToday: ProposedNudge[];
   /** What code refused from the last pass's lines, and why, so it can learn. */
@@ -564,6 +647,7 @@ export const REFUSAL_WORDS: Record<RefusedNudge['reason'], string> = {
   'day-cap': `that day already had ${NUDGE_MAX_PER_DAY}`,
   duplicate: 'the same time or words as another that day',
   unplaceable: 'that clock time does not exist that day',
+  'unknown-about': 'its ABOUT named nothing you were shown',
   malformed: 'not in the NUDGE YYYY-MM-DD HH:MM text form',
 };
 

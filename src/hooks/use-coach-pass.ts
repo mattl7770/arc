@@ -4,6 +4,8 @@ import { AppState } from 'react-native';
 import { coachPassStore, type CheckinOutcome } from '@/lib/ai/pass-store';
 import { apiKeyStore } from '@/lib/ai/api-key-store';
 import { getDb } from '@/lib/db/client';
+import { settleNudges } from '@/lib/db/repositories/coach-nudges';
+import { syncReminderNotifications } from '@/lib/notifications/reminders';
 import { waitForGarminSyncIdle } from '@/lib/garmin/sync';
 import { waitForHealthSyncIdle } from '@/lib/health/sync';
 
@@ -43,6 +45,9 @@ const settleHealth = async () => {
  * `hydrate()` is async and on a cold start the key arrives AFTER first render;
  * and a tapped check-in queuing a request (0064).
  */
+/** How often an open app checks whether new data made a replan due. */
+const REPLAN_POLL_MS = 5 * 60_000;
+
 export function useCoachPassRunner(unlocked: boolean): void {
   const maybeRun = useCallback(() => {
     if (!unlocked) return;
@@ -53,11 +58,27 @@ export function useCoachPassRunner(unlocked: boolean): void {
     maybeRun();
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active') maybeRun();
+      // Leaving the app: a nudge about something just logged is cancelled
+      // now, while iOS still lets the schedule be rebuilt (round 4, C4).
+      if (state === 'background') {
+        try {
+          if (settleNudges(getDb()).length > 0) void syncReminderNotifications(getDb());
+        } catch {
+          // The next resync settles it.
+        }
+      }
     });
+    // While ARC is open, new data can make a replan due (round 4, C4): a
+    // light look every few minutes, foreground only. `maybeRun` is a no-op
+    // when nothing is due, and the gap and daily cap live in pass-schedule.ts.
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') maybeRun();
+    }, REPLAN_POLL_MS);
     // The key landing from the Keychain is itself a trigger — see above.
     const unsubscribe = apiKeyStore.subscribe(maybeRun);
     const unsubscribeRequests = coachPassStore.subscribeRequests(maybeRun);
     return () => {
+      clearInterval(timer);
       appState.remove();
       unsubscribe();
       unsubscribeRequests();
