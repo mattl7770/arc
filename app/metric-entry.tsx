@@ -3,14 +3,12 @@ import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Block } from '@/components/ui/block';
-import { Chip } from '@/components/ui/chip';
 import { Screen } from '@/components/ui/screen';
 import { StackHeader } from '@/components/ui/stack-header';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
 import { getDb } from '@/lib/db/client';
 import { todayISODate } from '@/lib/db/date';
 import { recentSummary } from '@/lib/db/repositories/logs';
-import { recordScreenTime, screenTimeOn } from '@/lib/db/repositories/screen-time';
 import { logMetricCapture } from '@/lib/health/publish';
 import {
   isLoggableCanonical,
@@ -21,17 +19,6 @@ import {
   type MetricKey,
 } from '@/lib/log/metrics';
 import { readWaterButtons } from '@/lib/log/water-amounts';
-import { weekdayDate } from '@/lib/protocols/format';
-import {
-  defaultScreenTimeDay,
-  formatHm,
-  keypadPress,
-  keypadReadout,
-  parseDuration,
-  screenTimeDate,
-  type ScreenTimeDay,
-} from '@/lib/screen-time/entry';
-import { noteTypedScreenTime } from '@/lib/screen-time/receipt-store';
 
 /**
  * Single-number entry — the "calibrated instrument" drill-in (direction F,
@@ -86,22 +73,10 @@ import { noteTypedScreenTime } from '@/lib/screen-time/receipt-store';
  * what they do, and every point of height added above the pad comes out of the
  * Log button's clearance on a small phone.
  *
- * ## Screen time (2026-09-25)
+ * ## Screen time (2026-09-25 to 2026-12-11)
  *
- * The one chip whose number is a duration and whose day is not always today
- * (src/lib/screen-time/entry.ts). Three things change on it, and each reuses a
- * slot the screen already has rather than adding height:
- *
- *   - **The `.` key types `h`.** A duration has no decimals, and "3h20" is how
- *     the figure is read off Settings › Screen Time. A bare number is minutes;
- *     the readout's placeholder, `0h 0m`, is what says the `h` exists.
- *   - **The day is chosen where water's amounts sit**: Yesterday / Today, with
- *     the noon rule's answer selected. The line under the readout names the
- *     chosen day and what it already holds, so the replace is visible before
- *     it happens — and the button says **Replace** when there is something to
- *     replace.
- *   - **Log writes through `recordScreenTime`**, one row per day, and hands the
- *     id to the Log tab's receipt, where the Undo is.
+ * A Screen time chip lived here, with an `h` key and a Yesterday / Today day
+ * choice. It was removed in round 4 (K2, docs/screen-time.md).
  */
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'] as const;
 
@@ -169,10 +144,8 @@ export default function MetricEntryScreen() {
   const [activeKey, setActiveKey] = useState<MetricKey>(initialKey);
   const [value, setValue] = useState('');
   const [recent, setRecent] = useState(() => recentSummary(getDb(), initialKey, today, units));
-  // Screen time's day: the noon rule's answer until a chip says otherwise.
-  const [day, setDay] = useState<ScreenTimeDay>(() => defaultScreenTimeDay(new Date()));
-  // The chip row scrolls horizontally, and the later chips (Screen time is the
-  // eighth) start off-screen at 375 pt. A screen opened ON one of them — from
+  // The chip row scrolls horizontally, and the later chips start off-screen
+  // at 375 pt. A screen opened ON one of them — from
   // Quick add or a Data row — scrolls it into view once, on its first layout,
   // so the selected chip is never the one he cannot see.
   const chipRow = useRef<ScrollView>(null);
@@ -181,14 +154,6 @@ export default function MetricEntryScreen() {
   const active = useMemo<MetricDescriptor>(
     () => metricByKey(activeKey) ?? METRICS[0]!,
     [activeKey]
-  );
-  const isScreenTime = active.key === 'screen_time';
-  const screenDate = screenTimeDate(day, new Date());
-  // What the chosen day already holds — read per day, so switching the chip
-  // re-reads it. Null off the screen-time chip.
-  const onRecord = useMemo(
-    () => (isScreenTime ? screenTimeOn(getDb(), screenDate) : null),
-    [isScreenTime, screenDate]
   );
 
   // Preference-aware display contract for the active metric: what unit to show,
@@ -205,10 +170,6 @@ export default function MetricEntryScreen() {
   );
 
   const press = (key: (typeof KEYS)[number]) => {
-    if (isScreenTime) {
-      setValue((v) => keypadPress(v, key === '.' ? 'h' : key));
-      return;
-    }
     if (key === 'del') {
       setValue((v) => v.slice(0, -1));
       return;
@@ -242,33 +203,15 @@ export default function MetricEntryScreen() {
   // out of this handler. The typed value is in the display unit, so it converts
   // to canonical via the resolved spec; the guard checks the canonical value
   // (unit-independent) against the schema bounds.
-  //
-  // Screen time is typed as a duration ("3h20"), so it parses rather than
-  // converts. "3h75" parses to nothing and "25h" past a day, and both say so;
-  // "0" and "0h" are a start, not a mistake, and stay quiet.
-  const minutes = isScreenTime && value !== '' ? parseDuration(value) : null;
-  const canonical = isScreenTime ? (minutes ?? NaN) : spec.toCanonical(Number(value));
+  const canonical = spec.toCanonical(Number(value));
   const canLog = isLoggableCanonical(active, canonical);
-  const outOfRange = isScreenTime
-    ? value !== '' && !canLog && (minutes === null || minutes > 0)
-    : value !== '' && Number(value) > 0 && !canLog;
-  const readout = isScreenTime ? keypadReadout(value) : { figure: value || '0', unit: spec.unit };
-  const screenLine = `${weekdayDate(screenDate)} · ${
-    onRecord ? `${formatHm(onRecord.minutes)} on record` : 'nothing on record'
-  }`;
-  const action = isScreenTime && onRecord ? `Replace ${active.label}` : `Log ${active.label}`;
+  const outOfRange = value !== '' && Number(value) > 0 && !canLog;
+  const readout = { figure: value || '0', unit: spec.unit };
+  const action = `Log ${active.label}`;
 
   const log = () => {
     if (!canLog) return;
     try {
-      if (isScreenTime) {
-        // One row per day: this replaces what `screenLine` said the day held,
-        // and the Log tab's receipt carries the Undo that puts it back.
-        const write = recordScreenTime(getDb(), screenDate, canonical, 'typed');
-        noteTypedScreenTime(write.id);
-        router.back();
-        return;
-      }
       // `logMetric`, and a water capture starts its Apple Health publish now
       // rather than on the next sync (docs/wearables-subapp.md §20.10).
       logMetricCapture(getDb(), today, active.key, canonical);
@@ -380,9 +323,7 @@ export default function MetricEntryScreen() {
               }>
               {outOfRange
                 ? `That looks out of range for ${active.label.toLowerCase()}`
-                : isScreenTime
-                  ? screenLine
-                  : recent || '—'}
+                : recent || '—'}
             </Text>
           </View>
         </Block>
@@ -404,23 +345,6 @@ export default function MetricEntryScreen() {
                   +{q.amount} {spec.unit}
                 </Text>
               </Pressable>
-            ))}
-          </View>
-        ) : null}
-
-        {/* Screen time's day, in water's slot. Neutral chips — a selection is
-            chrome, never the accent (00-design-spec.md §2). */}
-        {isScreenTime ? (
-          <View className="mb-3 flex-row gap-2">
-            {(['yesterday', 'today'] as const).map((d) => (
-              <View key={d} className="flex-1">
-                <Chip
-                  label={d === 'yesterday' ? 'Yesterday' : 'Today'}
-                  on={day === d}
-                  onPress={() => setDay(d)}
-                  accessibilityLabel={`File to ${d}, ${weekdayDate(screenTimeDate(d, new Date()))}`}
-                />
-              </View>
             ))}
           </View>
         ) : null}
@@ -448,9 +372,7 @@ export default function MetricEntryScreen() {
             <View key={key} className="w-1/3 p-0.5">
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={
-                  key === 'del' ? 'Delete' : key === '.' && isScreenTime ? 'Hours' : key
-                }
+                accessibilityLabel={key === 'del' ? 'Delete' : key}
                 onPress={() => press(key)}
                 className="h-16 items-center justify-center active:bg-paper-dim">
                 <Text
@@ -460,7 +382,7 @@ export default function MetricEntryScreen() {
                       ? 'font-mono text-2xl font-semibold text-ink-muted'
                       : 'font-mono text-2xl font-semibold text-ink'
                   }>
-                  {key === 'del' ? '⌫' : key === '.' && isScreenTime ? 'h' : key}
+                  {key === 'del' ? '⌫' : key}
                 </Text>
               </Pressable>
             </View>

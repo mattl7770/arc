@@ -131,7 +131,9 @@ import {
   onMeal,
   removalWords,
   runUndo,
+  setUndoClock,
   subscribeUndo,
+  UNDO_WINDOW_MS,
 } from '../src/lib/nutrition/undo-store.ts';
 import { assembleMealItems, planDishAmount } from '../src/lib/nutrition/composite.ts';
 import {
@@ -5077,7 +5079,7 @@ console.log('60. the combine plan (pure), and the one Undo slot');
     ? ok('…and says so when there is no time and no energy')
     : bad('consequence (empty)');
 
-  // THE SLOT — the water receipt's timing: one offer, replaced by the next, no timer.
+  // THE SLOT — one offer, replaced by the next, closed after eight seconds (round 4 U1).
   const log = [];
   const offer = (tag, scope = { on: 'list', date: TODAY }, fails = false) => ({
     scope,
@@ -5128,6 +5130,69 @@ console.log('60. the combine plan (pure), and the one Undo slot');
     : bad('refused close', JSON.stringify(log));
   unsubscribe();
   emits === 8 ? ok('every change told its listeners, once each') : bad('emits', String(emits));
+
+  // THE WINDOW (round 4 U1): every offer closes itself after eight seconds,
+  // settled like any close; a refusal gets its own eight seconds to be read.
+  {
+    let t = 1_000_000;
+    const timers = new Map();
+    let seq = 0;
+    setUndoClock({
+      now: () => t,
+      setTimeout: (fn, ms) => {
+        const id = ++seq;
+        timers.set(id, { fn, at: t + ms });
+        return id;
+      },
+      clearTimeout: (id) => timers.delete(id),
+    });
+    const advance = (ms) => {
+      t += ms;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= t && timers.has(id)) {
+          timers.delete(id);
+          timer.fn();
+        }
+      }
+    };
+    UNDO_WINDOW_MS === 8000 ? ok('the window is eight seconds') : bad('window', String(UNDO_WINDOW_MS));
+    log.length = 0;
+    offerUndo(offer('e'));
+    currentUndo()?.expiresAt === t + 8000
+      ? ok('an offer carries when it closes, for the row to draw its line')
+      : bad('expiresAt', String(currentUndo()?.expiresAt));
+    advance(7999);
+    currentUndo()?.said === 'e' ? ok('still open at 7.999 s') : bad('closed early');
+    advance(1);
+    currentUndo() === null && JSON.stringify(log) === JSON.stringify(['settle e'])
+      ? ok('closed at 8 s, and settled (its held files go)')
+      : bad('expiry', JSON.stringify(log));
+    offerUndo(offer('f'));
+    advance(5000);
+    offerUndo(offer('g'));
+    advance(5000);
+    currentUndo()?.said === 'g'
+      ? ok('a newer offer has its own eight seconds; the old timer cannot close it')
+      : bad('replaced timer', JSON.stringify(currentUndo()));
+    runUndo();
+    timers.size === 0 ? ok('taking the Undo clears its timer') : bad('timer left', String(timers.size));
+    offerUndo(offer('h', { on: 'list', date: TODAY }, true));
+    advance(6000);
+    runUndo();
+    const refusedNow = currentUndo();
+    refusedNow?.refused === true && refusedNow.expiresAt === t + 8000
+      ? ok('a refused Undo stays for a fresh eight seconds, so its sentence can be read')
+      : bad('refused window', JSON.stringify(refusedNow));
+    const settled = log.length;
+    advance(8000);
+    currentUndo() === null && log.length === settled
+      ? ok('…then goes, without settling twice')
+      : bad('refused expiry', JSON.stringify(log));
+    offerUndo(offer('i', { on: 'meal', mealId: 'm1' }));
+    closeUndo(onMeal);
+    timers.size === 0 ? ok('closing an offer clears its timer') : bad('close timer', String(timers.size));
+    setUndoClock(null);
+  }
 
   // WHERE AN OFFER IS DRAWN — its day, or its meal, and nowhere else.
   const tuesday = offer('tuesday', { on: 'list', date: '2026-09-22' });

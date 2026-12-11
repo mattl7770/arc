@@ -11,8 +11,14 @@ import type { SavedAtOnceView } from '@/hooks/use-coach-chat';
  *   open     → the line, and an Undo button
  *   undone   → the line struck through, "Undone"
  *   refused  → the line, and why it was not removed
- *   closed   → the line alone: the session that saved it has ended, and the
- *              row is undone on its own screen like any other
+ *   closed   → the line alone: he has sent his next message, or the session
+ *              that saved it has ended, and the row is undone on its own
+ *              screen like any other
+ *
+ * **It does not fade** (owner, round 4 U2, 2026-12-11). Every other Undo in
+ * the app goes after eight seconds (src/components/ui/undo-countdown.tsx);
+ * this one is read with the reply, so it stays until the next message
+ * (write-gate.ts `closeOpenUndos`) and draws no countdown line.
  *
  * Workflow state, so neutral ink throughout — the Undo is not an accent.
  */

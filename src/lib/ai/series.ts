@@ -17,6 +17,7 @@ import {
   todayISODate,
 } from '@/lib/db/date';
 import { dailyMetricSeries } from '@/lib/db/repositories/wearables';
+import { RETIRED_SCREEN_TIME_METRIC } from '@/lib/log/metrics';
 
 /**
  * The exclusive end of the local day containing `now`, as a UTC instant — the
@@ -122,14 +123,19 @@ export type WearableMetricPresence = {
  * the antidote: the Coach's readable set is derived, not declared.
  */
 export function wearableMetricInventory(db: Database): WearableMetricPresence[] {
+  // Except a retired metric: screen time's old rows stay in the table (round 4
+  // K2, docs/screen-time.md) but are no longer a Coach input, so discovery
+  // must not hand them back as an "inferred" metric.
   return db.all<WearableMetricPresence>(
     `SELECT metric_type AS metricType,
             max(unit)          AS unit,
             count(DISTINCT date) AS days,
             max(date)          AS lastDate
      FROM wearable_data
+     WHERE metric_type != ?
      GROUP BY metric_type
-     ORDER BY metric_type`
+     ORDER BY metric_type`,
+    [RETIRED_SCREEN_TIME_METRIC]
   );
 }
 

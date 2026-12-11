@@ -12,8 +12,9 @@
  * The Undo takes the shared slot (src/lib/nutrition/undo-store.ts) for that
  * slot's reasons: the logger closes as it saves, and a pushed route cannot
  * reach the state of the screen it returns to. Its words are
- * "Ticked Training: Push Day", then Undo; it has no timer, and it closes when
- * the screen drawing it is left.
+ * "Ticked Training: Push Day", then Undo; it fades after eight seconds (the
+ * slot's window, round 4 U1), and it closes sooner when the screen drawing it
+ * is left.
  *
  * Never throws: the session is already saved, and a tick problem must not
  * reach the save's "Save failed".

@@ -29,12 +29,16 @@ import {
   garminNeverSends,
   GARMIN_NEVER_SENDS,
   ledgerEmptyNote,
+  allSyncSources,
   metricCellPress,
   metricSyncCell,
+  metricSyncSources,
   noneFromAppleHealth,
   NO_READING,
+  sourcesRunning,
   subscribeBlankSyncFailure,
   syncFromBlank,
+  syncSources,
 } from '../src/lib/home/metric-sync.ts';
 import { clockFromISO } from '../src/lib/db/date.ts';
 
@@ -1295,6 +1299,54 @@ console.log('\nA blank metric is one tap from an Apple Health sync (2026-09-23)'
   // The real default runner, end to end in node: sync is off in a fresh
   // database, so the tracked pass returns `disabled` and the tap is "skipped".
   eq('the default runner goes through the real gate', await syncFromBlank(db), 'skipped');
+}
+
+console.log('\nAny metric cell syncs its source; pull-to-refresh syncs everything (round 4 K3)');
+{
+  const eq = (name, actual, expected) =>
+    JSON.stringify(actual) === JSON.stringify(expected)
+      ? ok(name)
+      : bad(name, `${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`);
+  const facts = (over = {}) => ({ link: 'connected', available: true, garmin: { link: 'off', running: false, lastSyncedAt: null }, ...over });
+  const linked = facts({ garmin: { link: 'connected', running: false, lastSyncedAt: null } });
+  eq('Apple Health only: every cell syncs Apple Health',
+    ['sleep', 'hrv', 'rhr', 'steps'].map((id) => metricSyncSources(id, facts()).join('+')),
+    ['health', 'health', 'health', 'health']);
+  eq('Garmin linked: HRV, sleep and resting HR add Garmin; steps stays Apple Health',
+    ['sleep', 'hrv', 'rhr', 'steps'].map((id) => metricSyncSources(id, linked).join('+')),
+    ['health+garmin', 'health+garmin', 'health+garmin', 'health']);
+  eq('Apple Health off or absent: Garmin alone where it supplies, nothing elsewhere',
+    [metricSyncSources('hrv', { ...linked, link: 'disconnected' }), metricSyncSources('steps', { ...linked, available: false })],
+    [['garmin'], []]);
+  eq('a refused Garmin key is not a source', metricSyncSources('hrv', facts({ garmin: { link: 'rejected', running: false, lastSyncedAt: null } })), ['health']);
+  eq('pull-to-refresh: every source that can run',
+    [allSyncSources(facts()), allSyncSources(linked), allSyncSources({ ...linked, link: 'unsupported' })],
+    [['health'], ['health', 'garmin'], ['garmin']]);
+  eq('a reading is a control only when it has a source to sync',
+    [metricCellPress({ kind: 'reading' }, true), metricCellPress({ kind: 'reading' }, false), metricCellPress({ kind: 'blank' }, true)],
+    ['refresh', null, null]);
+  eq('a reading cell shows syncing while a pass for one of its sources runs',
+    [
+      sourcesRunning(['health'], { running: true, garmin: { running: false } }),
+      sourcesRunning(['health'], { running: false, garmin: { running: true } }),
+      sourcesRunning(['health', 'garmin'], { running: false, garmin: { running: true } }),
+    ],
+    [true, false, true]);
+
+  const db = freshDb();
+  const ran = [];
+  await syncSources(db, ['health', 'garmin'], {
+    health: async () => { ran.push('health'); },
+    garmin: async () => { ran.push('garmin'); throw new Error('offline'); },
+  });
+  eq('both sources run at once, and a failing one never throws out of the tap', ran.sort(), ['garmin', 'health']);
+  let threw = false;
+  try {
+    await syncSources(db, ['health'], { health: () => { throw new Error('sync'); }, garmin: async () => undefined });
+  } catch {
+    threw = true;
+  }
+  !threw ? ok('a source that throws synchronously is caught too') : bad('sync throw escaped');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

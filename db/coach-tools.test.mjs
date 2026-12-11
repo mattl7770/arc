@@ -3827,73 +3827,34 @@ console.log('47. get_today_snapshot carries sodium, caffeine and fiber — paylo
     : bad('schema moved');
 }
 
-console.log('48. screen time reaches the Coach — payload only, no schema moved');
+console.log('48. screen time is removed (round 4 K2): the Coach neither reads nor discovers it');
 {
-  // The owner's answer (2026-09-25): the number is a Coach input. It is read
-  // through the paths every metric already has — the snapshot and the series
-  // tool — and nothing about any tool's description or schema changes.
-  const { recordScreenTime } = await import('../src/lib/db/repositories/screen-time.ts');
+  // Screen time reached the Coach from 2026-09-25 (snapshot + series) until the
+  // owner removed it (docs/screen-time.md). Old rows stay in wearable_data; no
+  // tool reports them, and discovery does not hand them back as "inferred".
   const { db } = freshDb();
-
-  run('get_today_snapshot', db).screenTime === undefined
-    ? ok('no number on record → no screenTime field at all')
-    : bad('empty snapshot grew screenTime');
-
-  const yesterday = shiftISODate(TODAY, -1);
-  recordScreenTime(db, yesterday, 200, 'typed');
-  const st = run('get_today_snapshot', db).screenTime;
-  st &&
-  st.today === undefined &&
-  st.yesterday?.date === yesterday &&
-  st.yesterday.value === 200 &&
-  st.yesterday.unit === 'min' &&
-  st.yesterday.hm === '3h 20m' &&
-  st.yesterday.source === 'typed by the user' &&
-  st.yesterday.partial === undefined
-    ? ok('yesterday’s total is in the snapshot with its date, "3h 20m" and its door')
-    : bad('snapshot screenTime', JSON.stringify(st));
-
-  // Today's so-far figure joins yesterday's total rather than replacing it:
-  // the finished day is the one worth reasoning about.
-  recordScreenTime(db, TODAY, 45, 'shortcuts');
-  const today = run('get_today_snapshot', db);
-  today.screenTime?.today?.date === TODAY &&
-  today.screenTime.today.partial === true &&
-  today.screenTime.today.source === 'Shortcuts automation' &&
-  today.screenTime.yesterday?.value === 200 &&
-  today.wearables.availableMetrics.includes('screen_time_min')
-    ? ok('today is marked partial and yesterday stays beside it; screen_time_min is available')
-    : bad('today screenTime', JSON.stringify(today.screenTime));
-  // It is not a sync. On a device whose only rows are screen time, the wearables
-  // plane must not tell the model Apple Health "HAS synced today".
-  today.wearables.today.screen_time_min === undefined &&
-  /Apple Health has never synced/.test(today.wearables.note)
-    ? ok('screen time stays out of wearables.today, and no sync is claimed for it')
-    : bad('screen time counted as a sync', JSON.stringify(today.wearables));
-
-  // The series tool: the alias, the "3h 20m" form, and today held out of the
-  // statistics because a today figure is still climbing.
-  const series = run('get_metric_series', db, { metric: 'screen_time', days: 7 });
-  const lastPoint = series.points?.[series.points.length - 1];
-  series.metric === 'screen_time_min' &&
-  series.points.length === 2 &&
-  series.points[0].hm === '3h 20m' &&
-  lastPoint?.partial === true &&
-  !series.inferred
-    ? ok('get_metric_series("screen_time") resolves, reads "3h 20m", and marks today partial')
-    : bad('screen time series', JSON.stringify(series));
-
-  // Older than yesterday is not the snapshot's to report.
-  const { db: stale } = freshDb();
-  recordScreenTime(stale, shiftISODate(TODAY, -3), 200, 'typed');
-  run('get_today_snapshot', stale).screenTime === undefined
-    ? ok('a three-day-old number is left to the series tool')
-    : bad('stale snapshot screenTime');
-
-  // The Coach reads screen time and does not write it: log_metric's enum is
-  // unchanged (the cached prefix §6 of coach-eval guards stays where it was).
+  db.run(`INSERT INTO wearable_data (id, date, metric_type, value, unit, source_device) VALUES (?, ?, 'screen_time_min', ?, 'min', 'manual')`, ['st-y', shiftISODate(TODAY, -1), 200]);
+  db.run(`INSERT INTO wearable_data (id, date, metric_type, value, unit, source_device) VALUES (?, ?, 'screen_time_min', ?, 'min', 'manual')`, ['st-t', TODAY, 45]);
+  const snap = run('get_today_snapshot', db);
+  snap.screenTime === undefined &&
+  snap.wearables.today.screen_time_min === undefined &&
+  !snap.wearables.availableMetrics.includes('screen_time_min') &&
+  /Apple Health has never synced/.test(snap.wearables.note)
+    ? ok('no screenTime field, not in wearables, not available, and no sync claimed for the old rows')
+    : bad('snapshot still carries screen time', JSON.stringify(snap.wearables));
+  const refuses = (metric) => {
+    try {
+      run('get_metric_series', db, { metric, days: 7 });
+      return false;
+    } catch (e) {
+      return /Unknown metric/.test(String(e)) && !(String(e).split('Available')[1] ?? '').includes('screen_time');
+    }
+  };
+  refuses('screen_time') && refuses('screen_time_min')
+    ? ok('get_metric_series refuses "screen_time" and the raw type, and never lists it as available')
+    : bad('screen time series still resolves');
   !JSON.stringify(toolByName('log_metric').inputSchema).includes('screen_time')
-    ? ok('log_metric does not take screen time — reading it moved no schema')
+    ? ok('log_metric does not take screen time')
     : bad('log_metric grew screen_time');
 }
 

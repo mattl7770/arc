@@ -2047,6 +2047,11 @@ function WorkoutLive({
                         : null
                     }
                     onUndo={undoRemoveSet}
+                    undoKey={removedSet}
+                    onUndoExpire={() => {
+                      const expired = removedSet;
+                      setRemovedSet((current) => (current === expired ? null : current));
+                    }}
                     onUsePrev={fillFromPrev}
                     onPatch={patchSet}
                     onAddSet={addSet}
@@ -2244,6 +2249,8 @@ export function ExerciseBlock({
   emptySetKey,
   undo,
   onUndo,
+  undoKey,
+  onUndoExpire,
   onUsePrev,
   onPatch,
   onAddSet,
@@ -2272,6 +2279,9 @@ export function ExerciseBlock({
   /** The Undo row for a set deleted from THIS block, or null. */
   undo: UndoWords | null;
   onUndo: () => void;
+  /** The removal the Undo row stands for, and its eight-second end (round 4 U1). */
+  undoKey?: unknown;
+  onUndoExpire?: () => void;
   onUsePrev: (bk: number, sk: number) => void;
   onPatch: (bk: number, sk: number, patch: Partial<Omit<LiveSet, 'key'>>) => void;
   onAddSet: (bk: number) => void;
@@ -2557,8 +2567,17 @@ export function ExerciseBlock({
         })}
 
         {/* The deleted set's Undo — the food logger's receipt row, drawn again
-            (src/components/nutrition/undo-row.tsx): ruled, no timer, no accent. */}
-        {undo ? <UndoRow offer={undo} onUndo={onUndo} first={block.sets.length === 0} /> : null}
+            (src/components/nutrition/undo-row.tsx): ruled, no accent, gone
+            after eight seconds (round 4 U1). */}
+        {undo ? (
+          <UndoRow
+            offer={undo}
+            onUndo={onUndo}
+            first={block.sets.length === 0}
+            windowKey={undoKey}
+            onExpire={onUndoExpire}
+          />
+        ) : null}
 
         {/* Advanced + add set (item 87, replacing the per-set PR stamp). One
             line per movement, on the block holding its best set so far, when

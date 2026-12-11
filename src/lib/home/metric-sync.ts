@@ -49,6 +49,19 @@
  *     iOS Settings a minute ago, or a new source that has started writing it.
  *   - **Otherwise** — the offer: "Sync Apple Health", with what the last pass
  *     found beneath it ("none as of 09:14", "not synced today").
+ *
+ * ## Any cell, not only a blank (round 4 K3, 2026-12-11)
+ *
+ * Owner: *tap any metric cell to sync its source at once; pull down on Home to
+ * sync everything.* A cell WITH a reading is a control too now: a tap runs its
+ * sources ({@link metricSyncSources}: Apple Health, plus Garmin for the
+ * metrics Garmin's Personal API supplies, HRV, sleep and resting HR) without
+ * the 15-minute foreground throttle, the reading staying put while "syncing"
+ * replaces its detail line. The blank cell's offer and the HRV cell's "Sync
+ * Garmin" run the same sources. Pull-to-refresh on Home runs
+ * {@link allSyncSources}. Neither adds a pass beside a running one: Apple
+ * Health queues one fresh pass behind it (`requestFreshHealthSync`), Garmin
+ * joins the one in flight (`startGarminPass`).
  */
 import { clockFromISO, localDayStart } from '@/lib/db/date';
 import type { Database } from '@/lib/db/database';
@@ -264,9 +277,13 @@ export function metricSyncCell(
  * plain blank, a cell already syncing — takes no tap at all.
  */
 export function metricCellPress(
-  cell: MetricSyncCell
-): 'settings' | 'sync' | 'garmin_settings' | 'garmin_sync' | null {
+  cell: MetricSyncCell,
+  /** A reading cell is a control when it has a source to sync (round 4 K3). */
+  canRefresh: boolean = false
+): 'settings' | 'sync' | 'garmin_settings' | 'garmin_sync' | 'refresh' | null {
   switch (cell.kind) {
+    case 'reading':
+      return canRefresh ? 'refresh' : null;
     case 'garmin':
       if (cell.state === 'rejected') return 'garmin_settings';
       return cell.state === 'offer' ? 'garmin_sync' : null;
@@ -278,6 +295,73 @@ export function metricCellPress(
     default:
       return null;
   }
+}
+
+// ── Which sources a tap syncs (round 4 K3) ─────────────────────────────────
+
+/** The Home metrics Garmin's Personal API also supplies (src/lib/garmin/mapping.ts). Not steps. */
+export const GARMIN_HOME_METRICS: readonly string[] = ['hrv', 'sleep', 'rhr'];
+
+export type SyncSource = 'health' | 'garmin';
+
+type SourceFacts = Pick<MetricSyncContext, 'link' | 'available' | 'garmin'>;
+
+function healthCanSync(ctx: SourceFacts): boolean {
+  return ctx.link === 'connected' && ctx.available;
+}
+
+/**
+ * What a tap on this metric's cell syncs: Apple Health when its sync is on and
+ * the module is here, and Garmin as well when the link is connected and Garmin
+ * supplies the metric. Empty when nothing can run (the cell takes no tap).
+ */
+export function metricSyncSources(metricId: string, ctx: SourceFacts): SyncSource[] {
+  const sources: SyncSource[] = [];
+  if (healthCanSync(ctx)) sources.push('health');
+  if (ctx.garmin?.link === 'connected' && GARMIN_HOME_METRICS.includes(metricId)) {
+    sources.push('garmin');
+  }
+  return sources;
+}
+
+/** What pull-to-refresh on Home syncs: every source that can run. */
+export function allSyncSources(ctx: SourceFacts): SyncSource[] {
+  const sources: SyncSource[] = [];
+  if (healthCanSync(ctx)) sources.push('health');
+  if (ctx.garmin?.link === 'connected') sources.push('garmin');
+  return sources;
+}
+
+/** Whether a pass for any of these sources is running now (the cell says "syncing"). */
+export function sourcesRunning(sources: readonly SyncSource[], ctx: MetricSyncContext): boolean {
+  return (
+    (sources.includes('health') && ctx.running) ||
+    (sources.includes('garmin') && ctx.garmin?.running === true)
+  );
+}
+
+export type SourceSyncDeps = {
+  health: (db: Database) => Promise<unknown>;
+  garmin: (db: Database) => Promise<unknown>;
+};
+
+/**
+ * Run the given sources at once, bypassing the foreground throttle. Never
+ * throws; resolves when every pass has settled. Health goes through
+ * {@link syncFromBlank} on device, so a failure is recorded for the cells.
+ */
+export async function syncSources(
+  db: Database,
+  sources: readonly SyncSource[],
+  deps: SourceSyncDeps
+): Promise<void> {
+  await Promise.all(
+    sources.map((source) =>
+      Promise.resolve()
+        .then(() => (source === 'health' ? deps.health(db) : deps.garmin(db)))
+        .catch(() => undefined)
+    )
+  );
 }
 
 // ── The tap ─────────────────────────────────────────────────────────────────

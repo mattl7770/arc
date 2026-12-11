@@ -1,5 +1,11 @@
-import { memo, type ReactNode, type Ref, useMemo } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo, type ReactElement, type ReactNode, type Ref, useMemo } from 'react';
+import {
+  type RefreshControlProps,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import {
   type Edge,
   SafeAreaProvider,
@@ -239,6 +245,11 @@ type ScreenProps = {
    * (app/protocol-edit.tsx). Only meaningful with `scroll`.
    */
   scrollRef?: Ref<ScrollView>;
+  /**
+   * Pull-to-refresh for the scroll view (Home's sync-everything, round 4 K3).
+   * Only meaningful with `scroll`.
+   */
+  refreshControl?: ReactElement<RefreshControlProps>;
 };
 
 /**
@@ -307,7 +318,13 @@ type ScreenProps = {
  * inset: a screen that asked for the `bottom` edge has it dropped while the
  * bar is up, or the home indicator would be padded for twice.
  */
-export function Screen({ children, scroll = false, edges = ['top'], scrollRef }: ScreenProps) {
+export function Screen({
+  children,
+  scroll = false,
+  edges = ['top'],
+  scrollRef,
+  refreshControl,
+}: ScreenProps) {
   const session = useScreenSession();
   const insets = useSafeAreaInsets();
   const contentEdges = session ? edges.filter((edge) => edge !== 'bottom') : edges;
@@ -318,6 +335,7 @@ export function Screen({ children, scroll = false, edges = ['top'], scrollRef }:
         {scroll ? (
           <ScrollView
             ref={scrollRef}
+            refreshControl={refreshControl}
             className="flex-1"
             contentContainerClassName="grow px-5 pb-10"
             keyboardShouldPersistTaps="handled"

@@ -15,7 +15,6 @@ import { isoDaysAgo } from '../src/lib/ai/series.ts';
 import { startStatus } from '../src/lib/db/repositories/statuses.ts';
 import { createReminder } from '../src/lib/db/repositories/reminders.ts';
 import { todayISODate } from '../src/lib/db/date.ts';
-import { recordScreenTime } from '../src/lib/db/repositories/screen-time.ts';
 
 let pass = 0;
 let fail = 0;
@@ -687,16 +686,16 @@ console.log('25. future-dated rows cannot poison the windows (deferred item, clo
     : bad('gap detector', JSON.stringify(computeInsights(db, NOW)));
 }
 
-console.log('26. screen time is not an Apple Health sync (2026-09-25)');
+console.log('26. old screen-time rows are not an Apple Health sync (2026-09-25; removed round 4 K2)');
 {
-  // Screen time shares wearable_data but is typed or sent by a Shortcut
-  // (docs/screen-time.md). A device whose only rows are screen time must not be
-  // told that "Apple Health holds" anything.
+  // Screen time was removed (docs/screen-time.md), but rows typed before then
+  // stay in wearable_data. A device whose only rows are those must not be told
+  // that "Apple Health holds" anything.
   const { db } = freshDb();
-  recordScreenTime(db, isoDaysAgo(NOW, 1), 200, 'typed');
+  db.run(`INSERT INTO wearable_data (id, date, metric_type, value, unit, source_device) VALUES (?, ?, 'screen_time_min', ?, 'min', 'manual')`, ['st-y', isoDaysAgo(NOW, 1), 200]);
   const brief = generateDailyBrief(db, NOW);
   !brief.includes('Apple Health')
-    ? ok('a screen-time-only device gets no Apple Health claim in the brief')
+    ? ok('a device with only old screen-time rows gets no Apple Health claim in the brief')
     : bad('screen time read as a Health sync', brief);
 }
 

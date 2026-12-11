@@ -10,9 +10,8 @@
  *   - other numeric metrics (water/HRV/RHR) → `wearable_data` (canonical ml/…),
  *     `source_device = 'manual'`, so a smart bottle or Apple Health can later
  *     add rows to the same metric_type without a migration;
- *   - screen time → the same table, minutes, but ONE row per day: it is routed
- *     through ./screen-time.ts, which replaces instead of appending. A day's
- *     total is not a capture at a moment, so it stays out of this feed.
+ *   - screen time was removed (round 4 K2, 2026-12-11; docs/screen-time.md).
+ *     Rows typed before then stay in `wearable_data` and stay out of this feed.
  *
  * Everything crosses through the metric registry (src/lib/log/metrics.ts), so
  * units and persistence targets are defined once.
@@ -22,7 +21,6 @@ import { clockFromISO, logicalDate, logicalDayUtcRange, todayISODate } from '../
 import { newId } from '../id';
 import { restoreRow, snapshotRows, type SnapshotRow } from '../row-snapshot';
 import { getOrCreateDailyLog } from './mission';
-import { latestScreenTime, recordScreenTime } from './screen-time';
 import { deleteWaterEntry, updateWaterEntry } from './water';
 import type { BodyMetricRow, LogEntryRow, WearableDataRow } from '../types';
 import {
@@ -30,14 +28,13 @@ import {
   formatMeasured,
   isLoggableCanonical,
   metricByBodyColumn,
+  RETIRED_SCREEN_TIME_METRIC,
   metricByKey,
   metricByWearableType,
   resolveDisplay,
   type MetricDescriptor,
   type MetricKey,
 } from '@/lib/log/metrics';
-import { weekdayDate } from '@/lib/protocols/format';
-import { SCREEN_TIME_METRIC } from '@/lib/screen-time/entry';
 import type { UnitPreferences } from '@/lib/user/types';
 import type { LogFeedItem } from '@/types/log';
 
@@ -83,8 +80,7 @@ export function logNote(db: Database, date: string, text: string): string {
  * Returns the id the Log feed lists the new row under (a body row as
  * `id:column`, as `bodyItem` lists it) — what `removeLogCapture` deletes by,
  * so a door that files a metric can offer it back (the quick-log box's Undo,
- * 2026-10-21). Screen time returns its write's id, which is not a feed id: a
- * day's total is undone through `undoScreenTime`.
+ * 2026-10-21).
  */
 export function logMetric(
   db: Database,
@@ -117,13 +113,6 @@ export function logMetric(
   }
 
   if (target.kind === 'wearable') {
-    // Screen time is ONE number per day, so it replaces rather than appends —
-    // every door that reaches logMetric gets that rule, not only the Log tab's
-    // (src/lib/db/repositories/screen-time.ts). The Log tab calls
-    // recordScreenTime itself, because it needs the id back for its Undo.
-    if (metric.key === 'screen_time') {
-      return recordScreenTime(db, date, Math.round(canonical), 'typed').id;
-    }
     const id = newId(db);
     db.run(
       `INSERT INTO wearable_data (id, date, metric_type, value, unit, source_device)
@@ -249,15 +238,14 @@ export function listTodayEntries(
 
   // 2) Manual wearable metrics — water, HRV, RHR.
   //
-  // NOT screen time. It is a day's total, not a capture at a moment: typed at
-  // 07:12 on the 25th it is filed under the 24th, and a feed row would say it
-  // was logged at 07:12 on the 24th — a time that never happened on that day,
-  // which the Coach's `captures` domain would then report as fact. It has its
-  // own reads (the Log receipt, Data's row, the Coach's snapshot and series).
+  // NOT the screen-time rows typed before it was removed (round 4 K2). A day's
+  // total is not a capture at a moment: typed at 07:12 on the 25th it was
+  // filed under the 24th, and a feed row would say it was logged at 07:12 on
+  // the 24th, which the Coach's `captures` domain would report as fact.
   const wearableRows = db.all<WearableDataRow>(
     `SELECT * FROM wearable_data
      WHERE date = ? AND source_device = 'manual' AND metric_type != ?`,
-    [date, SCREEN_TIME_METRIC]
+    [date, RETIRED_SCREEN_TIME_METRIC]
   );
   for (const r of wearableRows) rows.push(wearableItem(r, units));
 
@@ -491,13 +479,12 @@ export function getCapture(
     };
   }
 
-  // Not screen time, exactly as the feed leaves it out: a day's total is not
-  // a capture, and it is corrected where it is typed (docs/screen-time.md).
+  // Not an old screen-time row, exactly as the feed leaves it out.
   const wearable = db.get<WearableDataRow>(
     `SELECT * FROM wearable_data
       WHERE id = ? AND source_device = 'manual' AND source_raw_id IS NULL
         AND metric_type != ?`,
-    [feedId, SCREEN_TIME_METRIC]
+    [feedId, RETIRED_SCREEN_TIME_METRIC]
   );
   if (wearable) {
     const { sortKey: _s, ...item } = wearableItem(wearable, units);
@@ -865,8 +852,6 @@ function formatForUnits(
   canonical: number,
   units?: UnitPreferences
 ): string {
-  // A duration has no unit preference: "3h 20m" under every setting.
-  if (metric.duration) return formatCanonical(metric, canonical);
   return units
     ? formatMeasured(resolveDisplay(metric, units), canonical)
     : formatCanonical(metric, canonical);
@@ -897,16 +882,6 @@ export function recentSummary(
     const ml = row?.total ?? 0;
     if (!ml) return 'No water logged yet today';
     return `${formatForUnits(metric, ml, units)} logged today`;
-  }
-
-  if (metricKey === 'screen_time') {
-    // The latest DAY, not the latest row written: screen time is usually typed
-    // the morning after, so "last written" and "last day" differ, and the day
-    // is what the number is about. And no "usually auto from Apple Health" —
-    // Health carries no screen time (docs/spikes/screen-time.md §3).
-    const latest = latestScreenTime(db, date);
-    if (!latest) return 'No screen time logged yet';
-    return `Last ${formatForUnits(metric, latest.minutes)} · ${weekdayDate(latest.date)}`;
   }
 
   const target = metric.target;

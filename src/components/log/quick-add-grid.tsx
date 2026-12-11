@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { Block, Divider } from '@/components/ui/block';
 import { SectionLabel } from '@/components/ui/section-label';
+import { UndoWindow } from '@/components/ui/undo-countdown';
 import { palette } from '@/constants/theme';
 import { getDb } from '@/lib/db/client';
 import { todayISODate } from '@/lib/db/date';
@@ -21,22 +22,17 @@ import {
 import { readWaterButtons, type WaterQuickAmount } from '@/lib/log/water-amounts';
 
 /**
- * Quick add — four door tiles (Supplement, Weight, Therapy, Screen time) and,
- * on its own ruled row, **the water vessels**. Weight and Screen time are
- * numbers so they go to the metric keypad; Supplement and Therapy open the
- * capture sheet (app/capture.tsx). The vessels open nothing at all: each one
- * logs.
+ * Quick add — three door tiles (Supplement, Weight, Therapy) and, on its own
+ * ruled row, **the water vessels**. Weight is a number so it goes to the metric
+ * keypad; Supplement and Therapy open the capture sheet (app/capture.tsx). The
+ * vessels open nothing at all: each one logs.
  *
- * ## Screen time is a door (2026-09-25)
+ * ## Screen time was a door (2026-09-25 to 2026-12-11)
  *
- * The plan the owner chose (docs/spikes/screen-time.md, route (a)) is "a
- * Screen time tile in Log". Without one the only routes to the number were a
- * grammar he would have to be told (`screen 3h20`, `st 200`), the eighth chip
- * of the keypad's scroller, and rows on Data and in Settings. It opens the
- * keypad on its own chip, like Weight, so the grid stays one kind of thing —
- * every tile a door to a capture — and a fourth door squares the grid: the
- * spanning tile below goes back to being the rule for an odd count, not the
- * layout.
+ * A fourth door opened the keypad on a Screen time chip. Screen time was
+ * removed in round 4 (K2, docs/screen-time.md): the owner wanted it only if it
+ * could be automatic, and Apple offers no automatic route the Coach can read.
+ * Three doors is an odd count again, so the last spans the plate.
  *
  * ## The two gateway tiles are gone (owner, 2026-08-12)
  *
@@ -129,9 +125,9 @@ import { readWaterButtons, type WaterQuickAmount } from '@/lib/log/water-amounts
  *      has no other undo. So the strip under the vessels reports the write just
  *      made and offers **Undo**, which deletes by the id `logWater` handed back
  *      — it can only ever remove the glass it just wrote, never a neighbouring
- *      one. It carries no timer: the design system has no timing vocabulary, and
- *      an affordance you have to race is worse than one that waits. It is
- *      replaced by the next write.
+ *      one. It fades after eight seconds with a thin shrinking line (round 4
+ *      U1, src/components/ui/undo-countdown.tsx; no line or fade under Reduce
+ *      Motion), and the next write replaces it sooner.
  *
  * Conformed Set treatment — a **plate** holding boxed tiles, which is what the
  * sheet draws and, as of 2026-08-11, what the app draws again. The vessel row
@@ -201,8 +197,8 @@ const TILE =
 
 /**
  * The same tile, spanning the plate — what the LAST door takes when the doors
- * are an odd number, as they were from 2026-09-21 until Screen time made them
- * four (2026-09-25). Kept, and derived from the count, for the next odd one.
+ * are an odd number: from 2026-09-21 to 2026-09-25, and again since Screen
+ * time was removed (2026-12-11). Derived from the count.
  *
  * An odd tile has two obvious endings and both are faults named on {@link TILE}:
  * a three-wide row, which truncates "Supplement", or a half-width tile with two
@@ -252,14 +248,6 @@ const DOORS: Door[] = [
     label: 'Therapy',
     icon: 'thermometer-outline',
     href: { pathname: '/capture', params: { type: 'therapy' } },
-  },
-  {
-    // The day's total off Settings › Screen Time — the keypad on its chip,
-    // which files to yesterday before noon and says so (docs/screen-time.md).
-    key: 'screen_time',
-    label: 'Screen time',
-    icon: 'phone-portrait-outline',
-    href: { pathname: '/metric-entry', params: { metric: 'screen_time' } },
   },
 ];
 
@@ -449,22 +437,29 @@ export function QuickAddGrid({ onLogged }: { onLogged?: () => void }) {
       {/* The receipt. It reports the write in mono because it is a measurement,
           and offers the one correction the Log tab cannot otherwise make. */}
       {undo ? (
-        <View className="mt-3">
-          <Divider />
-          <View className="mt-2 min-h-[44px] flex-row items-center gap-3">
-            <Ionicons name="water-outline" size={15} color={palette.inkSecondary} />
-            <Text className="flex-1 font-mono text-[11px] text-ink-secondary">
-              {`Logged ${undo.label}`}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Undo logging ${undo.label} of water`}
-              onPress={undoLast}
-              className="min-h-[44px] items-center justify-center px-2 active:opacity-60">
-              <Text className="font-label text-[12px] font-semibold text-ink">Undo</Text>
-            </Pressable>
+        <UndoWindow
+          windowKey={undo}
+          onExpire={() => {
+            const expired = undo;
+            setUndo((current) => (current === expired ? null : current));
+          }}>
+          <View className="mt-3">
+            <Divider />
+            <View className="mt-2 min-h-[44px] flex-row items-center gap-3">
+              <Ionicons name="water-outline" size={15} color={palette.inkSecondary} />
+              <Text className="flex-1 font-mono text-[11px] text-ink-secondary">
+                {`Logged ${undo.label}`}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Undo logging ${undo.label} of water`}
+                onPress={undoLast}
+                className="min-h-[44px] items-center justify-center px-2 active:opacity-60">
+                <Text className="font-label text-[12px] font-semibold text-ink">Undo</Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
+        </UndoWindow>
       ) : null}
     </Block>
   );

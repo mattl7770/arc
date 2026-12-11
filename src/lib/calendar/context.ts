@@ -18,12 +18,16 @@
  *   up on the next question. The cache is keyed on the window, so a day
  *   rollover reads afresh. The read writes nothing to SQLite, a file or a log
  *   (Coach text that later mentions an event is stored like any reply).
+ * - **Only the chosen calendars** (round 4 K1, 2026-12-11). The ids he picked
+ *   in Settings › Coach › Calendar go to the read (null, the default, is every
+ *   calendar); an empty choice returns null without a read, like the switch off.
+ *   The choice is part of the cache key, so a change shows on the next request.
  * - **Never throws, never holds a turn up.** The seam times out at
  *   2.5 s and every failure becomes one honest line or null.
  */
 import { getDayStartsAt, logicalDayUtcRange } from '@/lib/db/date';
 import type { Database } from '@/lib/db/database';
-import { getCalendarContextOn } from '@/lib/db/repositories/calendar-setting';
+import { getCalendarChoice, getCalendarContextOn } from '@/lib/db/repositories/calendar-setting';
 
 import { readCalendarEvents, type CalendarRead } from './calendar';
 import {
@@ -45,7 +49,7 @@ export function clearCalendarCache(): void {
 
 export type CalendarBlockOptions = {
   /** Injected in tests; the native seam on device. */
-  reader?: (start: Date, end: Date) => Promise<CalendarRead>;
+  reader?: (start: Date, end: Date, only: readonly string[] | null) => Promise<CalendarRead>;
   dayStartsAt?: string;
 };
 
@@ -60,11 +64,13 @@ export async function calendarBlockFor(
 ): Promise<string | null> {
   try {
     if (!getCalendarContextOn(db)) return null;
+    const only = getCalendarChoice(db);
+    if (only !== null && only.length === 0) return null;
     const dayStartsAt = options.dayStartsAt ?? getDayStartsAt();
     const { today, lastDay } = calendarWindowDays(now, dayStartsAt);
     const startUtc = logicalDayUtcRange(today, dayStartsAt).startUtc;
     const endUtc = logicalDayUtcRange(lastDay, dayStartsAt).endUtc;
-    const key = `${startUtc}|${endUtc}`;
+    const key = `${startUtc}|${endUtc}|${only === null ? '*' : [...only].sort().join(',')}`;
     const at = now.getTime();
 
     let events: CalendarEventFact[];
@@ -73,7 +79,8 @@ export async function calendarBlockFor(
     } else {
       const read = await (options.reader ?? readCalendarEvents)(
         new Date(startUtc),
-        new Date(endUtc)
+        new Date(endUtc),
+        only
       );
       if (!read.ok) {
         cache = null;

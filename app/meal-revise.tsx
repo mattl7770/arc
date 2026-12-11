@@ -714,7 +714,16 @@ export default function MealReviseScreen() {
             label="Revised"
             emptyNote="No items left. Go back and try a different correction — a meal cannot be saved empty."
             handlers={draft.handlers}
-            undo={draft.offer ? { offer: draft.offer, onUndo: draft.undo } : null}
+            undo={
+              draft.offer
+                ? {
+                    offer: draft.offer,
+                    onUndo: draft.undo,
+                    windowKey: draft.offerKey,
+                    onExpire: draft.expire,
+                  }
+                : null
+            }
           />
 
           {/* The decision, in future tense, immediately above the control that

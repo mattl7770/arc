@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, RefreshControl, Text, View } from 'react-native';
 
 import { CoachNote } from '@/components/home/coach-note';
 import { DateEyebrow } from '@/components/home/date-eyebrow';
@@ -19,6 +19,7 @@ import { palette } from '@/constants/theme';
 import { useCoachPassMessage } from '@/hooks/use-coach-pass';
 import { useCoachProposals } from '@/hooks/use-coach-proposals';
 import { useDayPlan } from '@/hooks/use-day-plan';
+import { useSyncEverything } from '@/hooks/use-metric-sync';
 import { useReadiness } from '@/hooks/use-readiness';
 import { useStatuses } from '@/hooks/use-statuses';
 import { useTimezoneNote } from '@/hooks/use-timezone-note';
@@ -288,8 +289,20 @@ export default function HomeScreen() {
     [items, liveOpen, missionToggle, router]
   );
 
+  // Pull down to sync every source at once, unthrottled (round 4 K3): Apple
+  // Health and, when linked, Garmin. The strip re-reads when a pass lands.
+  const syncAll = useSyncEverything();
+
   return (
-    <Screen scroll>
+    <Screen
+      scroll
+      refreshControl={
+        <RefreshControl
+          refreshing={syncAll.refreshing}
+          onRefresh={syncAll.onRefresh}
+          tintColor={palette.inkMuted}
+        />
+      }>
       {/* The folio line: today on the left, the status control on the right — a
           status is a fact about today, so it belongs beside the date. Still
           unruled; the row is alignment only, not a box. */}
@@ -351,7 +364,7 @@ export default function HomeScreen() {
           Item 70 — a session just finished ticked a Training row, and this is
           where the logger returned to. The food Undo's row (UndoRow), drawn
           here unruled like the two lines above it: a fact about now, with its
-          one way back. No accent, no timer; leaving Home closes it.
+          one way back. No accent; it fades after eight seconds, and leaving Home closes it.
       */}
       {tickUndo ? <UndoRow offer={tickUndo} onUndo={undoTick} first /> : null}
 

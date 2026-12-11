@@ -51,7 +51,9 @@
  *   is exact the other way round: the answers given before the × are already
  *   on the row, and their bases never lost it.
  *
- * One offer at a time: the next × replaces it, as on every list. No timer.
+ * One offer at a time: the next × replaces it, as on every list. It fades after
+ * eight seconds like every Undo (round 4 U1): the screen holds the timer
+ * (`useReviewDraft`'s `expire`, run by the Undo row), so this stays pure.
  *
  * Pure and DB-free, so db/nutrition-v2.test.mjs drives it headlessly.
  */

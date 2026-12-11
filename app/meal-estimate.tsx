@@ -815,7 +815,16 @@ export default function MealEstimateScreen() {
               label="Items"
               emptyNote="No items left. Discard, or go back and re-estimate."
               handlers={draft.handlers}
-              undo={draft.offer ? { offer: draft.offer, onUndo: draft.undo } : null}
+              undo={
+                draft.offer
+                  ? {
+                      offer: draft.offer,
+                      onUndo: draft.undo,
+                      windowKey: draft.offerKey,
+                      onExpire: draft.expire,
+                    }
+                  : null
+              }
             />
           </View>
 

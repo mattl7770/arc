@@ -7,6 +7,7 @@ import { humanizeToolName, isRetiredWriteName, toolByName } from '@/lib/ai/tools
 import { claimsCompletedWrite } from '@/lib/ai/write-claim';
 import {
   undoKeyFor,
+  closeOpenUndos,
   undoOfferFor,
   undoSavedAtOnce,
   wasSavedAtOnce,
@@ -582,6 +583,10 @@ export function useCoachChat(options: CoachChatOptions = {}): CoachChat {
 
       const db = getDb();
       const isFirstMessage = messagesRef.current.length === 0;
+      // The next message ends the saved-at-once Undos above it (round 4 U2):
+      // they never fade on a timer, and they do not outlive the reply they sat
+      // under once the conversation moves on.
+      closeOpenUndos();
       // The photos land with the row, in one transaction (0070), so the thread
       // and the encrypted backup hold them from the moment he pressed send.
       const id = appendMessage(db, conversationId, 'user', trimmed, null, 'complete', photos);
@@ -598,7 +603,12 @@ export function useCoachChat(options: CoachChatOptions = {}): CoachChat {
         persisted: true,
         ...(photos.length > 0 ? { images: photos } : {}),
       };
-      const history = [...messagesRef.current, userMessage];
+      const history = [
+        ...messagesRef.current.map((m) =>
+          m.toolCalls && m.undos ? { ...m, ...undosField(savedAtOnceViews(m.toolCalls)) } : m
+        ),
+        userMessage,
+      ];
       setMessages(history);
       run(history);
     },

@@ -6,19 +6,17 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { Block } from '@/components/ui/block';
 import { Screen } from '@/components/ui/screen';
 import { StackHeader } from '@/components/ui/stack-header';
+import { UndoWindow } from '@/components/ui/undo-countdown';
 import { palette } from '@/constants/theme';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
 import { getDb } from '@/lib/db/client';
 import { todayISODate } from '@/lib/db/date';
 import { logNote } from '@/lib/db/repositories/logs';
-import { recordScreenTime } from '@/lib/db/repositories/screen-time';
 import { logMetricCapture, removeLogCapture } from '@/lib/health/publish';
 import { inSentence } from '@/lib/log/capture-undo';
 import { formatMeasured, metricByKey, resolveDisplay } from '@/lib/log/metrics';
 import { quickLineAction } from '@/lib/log/quick-line';
 import { isMealEstimationAvailable } from '@/lib/nutrition/estimate';
-import { filedDayWords, formatHm } from '@/lib/screen-time/entry';
-import { noteTypedScreenTime } from '@/lib/screen-time/receipt-store';
 
 /** What the box says back; a filed metric also carries what its Undo removes. */
 type Receipt = { said: string; undo?: { feedId: string; label: string } };
@@ -35,13 +33,13 @@ type Receipt = { said: string; undo?: { feedId: string; label: string } };
  * on the side of the phone.
  *
  * What a line does is `quickLineAction` (src/lib/log/quick-line.ts):
- *   - a metric ("weight 178", "16 oz water", "st 200") files exactly as the Log
+ *   - a metric ("weight 178", "16 oz water") files exactly as the Log
  *     tab files it, under the LOGICAL day, and says what it filed. Only a line
  *     that is NOTHING BUT the measurement is one: "oatmeal with 8 oz water" is
  *     food (2026-10-21);
  *   - the metric receipt carries an **Undo** (2026-10-21), the water vessels'
- *     pattern (src/components/log/quick-add-grid.tsx): no timer, replaced by
- *     the next write. It takes the capture back through `removeLogCapture`,
+ *     pattern (src/components/log/quick-add-grid.tsx): it fades after eight
+ *     seconds (round 4 U1), and the next write replaces it sooner. It takes the capture back through `removeLogCapture`,
  *     the Log tab's own ×, so a weight, body-fat, waist or water reading that
  *     already went to Apple Health is deleted there too, by its tag;
  *   - anything else is a food description, handed to the describe-estimate
@@ -74,7 +72,7 @@ export default function QuickLogScreen() {
 
   const send = () => {
     const now = new Date();
-    const action = quickLineAction(text, units, now);
+    const action = quickLineAction(text, units);
     if (action.kind === 'empty') return;
     if (action.kind === 'food' && isMealEstimationAvailable()) {
       router.replace({ pathname: '/meal-estimate', params: { describe: action.description } });
@@ -83,14 +81,7 @@ export default function QuickLogScreen() {
     const db = getDb();
     const date = todayISODate(now);
     try {
-      if (action.kind === 'screen_time') {
-        const write = recordScreenTime(db, action.date, action.minutes, 'typed');
-        // The Log tab's receipt row reports it too, with its Undo.
-        noteTypedScreenTime(write.id);
-        setReceipt({
-          said: `Screen time ${formatHm(action.minutes)} filed to ${filedDayWords(action.date, date)}.`,
-        });
-      } else if (action.kind === 'metric') {
+      if (action.kind === 'metric') {
         const feedId = logMetricCapture(db, date, action.metric, action.canonical);
         const metric = metricByKey(action.metric);
         const label = metric
@@ -150,8 +141,8 @@ export default function QuickLogScreen() {
                 value={text}
                 onChangeText={(next) => {
                   setText(next);
-                  // A receipt with an Undo waits for the next write: an
-                  // affordance you have to race is worse than one that waits.
+                  // A receipt with an Undo stays through typing until its
+                  // eight seconds run out (round 4 U1) or the next write.
                   if (receipt && !receipt.undo) setReceipt(null);
                 }}
                 placeholder="What did you eat? Or “weight 178”…"
@@ -202,20 +193,28 @@ export default function QuickLogScreen() {
       <View className="mt-4">
         <Block device="margin">
           {receipt ? (
-            <View className="flex-row items-center gap-3">
-              <Text className="flex-1 font-serif text-[14px] leading-6 text-ink-secondary">
-                {receipt.said}
-              </Text>
-              {receipt.undo ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Undo logging ${receipt.undo.label}`}
-                  onPress={undoLast}
-                  className="min-h-[44px] items-center justify-center px-2 active:opacity-60">
-                  <Text className="font-label text-[12px] font-semibold text-ink">Undo</Text>
-                </Pressable>
-              ) : null}
-            </View>
+            <UndoWindow
+              windowKey={receipt}
+              off={!receipt.undo}
+              onExpire={() => {
+                const expired = receipt;
+                setReceipt((current) => (current === expired ? null : current));
+              }}>
+              <View className="flex-row items-center gap-3">
+                <Text className="flex-1 font-serif text-[14px] leading-6 text-ink-secondary">
+                  {receipt.said}
+                </Text>
+                {receipt.undo ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Undo logging ${receipt.undo.label}`}
+                    onPress={undoLast}
+                    className="min-h-[44px] items-center justify-center px-2 active:opacity-60">
+                    <Text className="font-label text-[12px] font-semibold text-ink">Undo</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </UndoWindow>
           ) : (
             <Text className="font-serif text-[13px] leading-5 text-ink-muted">
               A number with a metric (“weight 178”, “16 oz water”) files it. Anything else is

@@ -53,7 +53,7 @@ export type OpenCapture = { capture: CaptureRecord; units: UnitPreferences };
 
 /**
  * The tap on a row: the capture read whole, with the units in force now — or
- * null for a row with nothing to correct (screen time, or a row since removed).
+ * null for a row with nothing to correct (an old screen-time row, or a row since removed).
  */
 export function openCaptureEdit(db: Database, id: string): OpenCapture | null {
   const units = getPreferences(db).units;

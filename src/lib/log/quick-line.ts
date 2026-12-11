@@ -5,8 +5,8 @@
  * The Log tab's command field reads a line as a metric or keeps it as a note.
  * The quick box is the same field with food as its default: a line that is a
  * metric files exactly as the Log tab files it (the same parser, the same
- * screen-time filing, the same range check), and anything else is a food
- * description for the describe-estimate screen.
+ * range check), and anything else is a food description for the
+ * describe-estimate screen.
  *
  * ## One rule the Log tab does not need
  *
@@ -36,13 +36,10 @@
  */
 import { metricByKey, isLoggableCanonical, type MetricDescriptor, type MetricKey } from './metrics';
 import { isWholeMetricLine, parseCommand } from './parse';
-import { screenTimeFiling } from '@/lib/screen-time/entry';
 import type { UnitPreferences } from '@/lib/user/types';
 
 export type QuickLineAction =
   | { kind: 'empty' }
-  /** Filed by the noon rule (or the named day), never to today blindly. */
-  | { kind: 'screen_time'; date: string; minutes: number }
   | { kind: 'metric'; metric: MetricKey; canonical: number }
   /** A measurement the range check refused — kept verbatim, as the Log tab keeps it. */
   | { kind: 'note'; text: string }
@@ -72,27 +69,16 @@ function isBareMeasurement(text: string, metric: MetricDescriptor): boolean {
   return new RegExp(`^\\d+(?:\\.\\d+)?\\s*(?:${alt})$`, 'i').test(text);
 }
 
-export function quickLineAction(
-  line: string,
-  units: UnitPreferences | undefined,
-  now: Date,
-  dayStartsAt?: string
-): QuickLineAction {
+export function quickLineAction(line: string, units: UnitPreferences | undefined): QuickLineAction {
   // The words are kept as typed; only the matching reads a collapsed copy.
   const raw = line.trim();
   if (raw === '') return { kind: 'empty' };
   const text = raw.replace(/\s+/g, ' ');
   const result = parseCommand(text, units);
 
-  // Screen time has a whole-line grammar of its own already (parse.ts), so it
-  // cannot swallow a meal; it files where the command field files it.
-  const filing = screenTimeFiling(result, now, dayStartsAt);
-  if (filing) return { kind: 'screen_time', date: filing.date, minutes: filing.minutes };
-
   if (result.kind !== 'metric') return { kind: 'food', description: raw };
   const metric = metricByKey(result.metric);
-  // An out-of-range screen-time line ("screen 30h") is a measurement, not food.
-  if (!metric || result.metric === 'screen_time') return { kind: 'note', text: raw };
+  if (!metric) return { kind: 'note', text: raw };
 
   const whole = namesMetric(text, metric)
     ? isWholeMetricLine(text, result.metric)

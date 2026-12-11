@@ -2318,6 +2318,29 @@ whole change.
   joins. A throwing subscriber cannot jam the gate, and a pass that throws still clears it. The
   foreground tracker is walked through `inactive`/`background`/`active`. Plus source pins on
   `syncHealthIfEnabled`, the AppState listener and `app/settings-health.tsx`.
+
+### 22.6 Any cell, and pull to refresh (round 4 K3, 2026-12-11, **no migration**)
+
+Owner: *tap any metric cell to sync its source at once; pull down on Home to sync everything.*
+
+- **A reading is a control too.** `metricSyncSources(metricId, ctx)` names what a tap syncs:
+  Apple Health when its sync is on and the module is in the build, plus Garmin when the link is
+  connected and the metric is one Garmin's Personal API supplies (`GARMIN_HOME_METRICS`: HRV,
+  sleep, resting HR; never steps). A cell with no source stays plain text. The reading stays on
+  screen while its pass runs; only the detail line changes, to "syncing".
+- **Every sync a cell offers runs those sources** (`MetricsGrid`'s `onSyncMetric`): a reading's
+  tap, a blank's "Sync Apple Health" / "Sync again", and HRV's "Sync Garmin". A blank sleep cell
+  with Garmin linked therefore runs Garmin too, which the offer used to leave out.
+- **Pull-to-refresh on Home** (`useSyncEverything`, `Screen`'s new `refreshControl`) runs
+  `allSyncSources`: Apple Health and, when linked, Garmin. The spinner holds until both settle.
+- **No throttle, no doubling.** Both go through `syncSources`: Apple Health via `syncFromBlank`
+  (`requestFreshHealthSync`, which queues one fresh pass behind a running one and records a
+  failure for the cells) and Garmin via `syncGarminNow` (no throttle; joins a pass in flight; a
+  429 backoff still holds, since that is Garmin's request). Neither ever throws to the tap.
+- Tests: `db/readiness.test.mjs` "Any metric cell…" (sources per metric with and without Garmin,
+  pull-to-refresh's set, the reading's press, `sourcesRunning`, `syncSources` never throwing),
+  `db/screens-render.test.mjs` §47 (a reading's button label names its sources, "syncing" in place
+  of the detail, no button with nothing to sync, Home's RefreshControl wiring).
 - `db/screens-render.test.mjs` §17b: Home under node (no module) draws only the plain blank.
   `MetricsGrid` draws every state: the control on exactly the blank cells, the em-dash replaced
   and not joined, Syncing disabled, Sync again under both sent-none wordings, Connect, and

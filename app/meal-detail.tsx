@@ -47,11 +47,7 @@ import {
   updateMealName,
   updateMealTime,
 } from '@/lib/db/repositories/nutrition';
-import {
-  assembleMealItems,
-  type CompositeRollup,
-  planDishAmount,
-} from '@/lib/nutrition/composite';
+import { assembleMealItems, type CompositeRollup, planDishAmount } from '@/lib/nutrition/composite';
 import {
   type LoggedCountDraft,
   type LoggedCountPlan,
@@ -190,8 +186,8 @@ const PART_FRACTIONS: { label: string; factor: number; spoken: string }[] = [
  *   because that is where it was and where it comes back. Its photo files stay
  *   on disk, held, until that offer closes (src/lib/media/held-files.ts).
  *
- * The window (src/lib/nutrition/undo-store.ts): no timer; the next removal
- * replaces it; any other write on this screen, or leaving it, closes it — an
+ * The window (src/lib/nutrition/undo-store.ts): eight seconds (round 4 U1);
+ * the next removal replaces it; any other write on this screen, or leaving it, closes it — an
  * item put back beside an edit made since would be a meal nobody logged. A
  * write this screen did not make (a queued revision drained on return to the
  * foreground) does not close it, so the repository refuses that put-back

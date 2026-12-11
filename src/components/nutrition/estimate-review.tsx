@@ -481,7 +481,8 @@ function CompositeRow({
  * a ruled row at the foot of this same plate — where the removed row was, and
  * under the empty note when it was the last one. Nothing is saved yet, so
  * there is nothing it can fail to put back; it is simply not drawn once
- * putting the row back would no longer be exact.
+ * putting the row back would no longer be exact, or after its eight seconds
+ * (round 4 U1): `windowKey` names the removal, `onExpire` drops it.
  */
 export function ReviewItemsPlate({
   rows,
@@ -494,7 +495,12 @@ export function ReviewItemsPlate({
   label: string;
   emptyNote: string;
   handlers: ReviewHandlers;
-  undo?: { offer: UndoWords; onUndo: () => void } | null;
+  undo?: {
+    offer: UndoWords;
+    onUndo: () => void;
+    windowKey?: unknown;
+    onExpire?: () => void;
+  } | null;
 }) {
   const kcal = reviewKcal(rows);
   return (
@@ -528,7 +534,14 @@ export function ReviewItemsPlate({
           )}
         </View>
       )}
-      {undo ? <UndoRow offer={undo.offer} onUndo={undo.onUndo} /> : null}
+      {undo ? (
+        <UndoRow
+          offer={undo.offer}
+          onUndo={undo.onUndo}
+          windowKey={undo.windowKey}
+          onExpire={undo.onExpire}
+        />
+      ) : null}
     </Block>
   );
 }
@@ -764,7 +777,9 @@ export function QuestionsPlate({
                     isOther ? (
                       <OtherField
                         ask={question.ask}
-                        standing={chosen === ANSWERED_BY_TYPING ? (typed[question.id] ?? null) : null}
+                        standing={
+                          chosen === ANSWERED_BY_TYPING ? (typed[question.id] ?? null) : null
+                        }
                         text={otherText}
                         busy={otherBusy}
                         onText={handlers.onOtherText}

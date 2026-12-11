@@ -262,7 +262,8 @@ export type UndoOffer = {
  * THE UNDO LEDGER — in memory, for the app session, on purpose.
  *
  * An Undo is for a slip caught while the reply is in front of him, so it lives
- * as long as the thread he is reading does: a restart clears it, and the
+ * until his next message ({@link closeOpenUndos}; round 4 U2) and never past
+ * the app session: a restart clears it, and the
  * receipt stays without one. After that the row is undone where every row is,
  * on its own screen (the Log tab's ×, the meal screen's Delete), or by asking.
  * Nothing about it is persisted, so a reloaded thread can never offer an Undo
@@ -284,6 +285,19 @@ const UNDO_CHANGED_NOTE =
 /** Drop every Undo (tests; the ledger is otherwise the session's). */
 export function clearUndoOffers(): void {
   undoOffers.clear();
+}
+
+/**
+ * The next message closes every open Undo (owner, round 4 U2, 2026-12-11: the
+ * saved-at-once Undo under a reply does NOT fade like the app's other Undos;
+ * it stays until the next message). An Undo already taken or refused keeps its
+ * line ("Undone", or why not); an open one loses its button and the receipt
+ * stays, exactly as when the session ends. An Undo in flight is left to land.
+ */
+export function closeOpenUndos(): void {
+  for (const [key, offer] of undoOffers) {
+    if (offer.state === 'open' && !undoing.has(key)) undoOffers.delete(key);
+  }
 }
 
 /** The parsed result object of a tool call, or null. */
