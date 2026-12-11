@@ -413,10 +413,8 @@ export default function MealEstimateScreen() {
   const save = () => {
     if (rows.length === 0) return;
     const items: NewMealItem[] = rowsToMealItems(rows);
-    // The cut-off is about tonight's sleep; a meal filed on a past day cannot
-    // move it, so it saves without asking.
-    if (writeDay() !== todayISODate()) return writeMeal(items);
-    confirmCaffeine(items, () => writeMeal(items));
+    // A meal filed on a past day saves without asking (`date`, round 4 E4).
+    confirmCaffeine(items, () => writeMeal(items), { date: writeDay() });
   };
 
   const writeMeal = (items: NewMealItem[]) => {

@@ -73,7 +73,8 @@ const RANKED_LABELS = ['Small', 'Medium', 'Large'] as const;
  * The three buttons, from display amounts in order of preference (his set
  * amounts, or his most-logged first). Pure.
  *
- * - Duplicates (after display rounding) count once.
+ * - Duplicates count once, and so does anything within 10% of an amount
+ *   already there (the same vessel, read in the other unit).
  * - Fewer than three are topped up from the stock amounts, so a new install, or
  *   one amount of history, still offers three.
  * - Shown smallest first. The stock three keep their vessel names (Glass,
@@ -85,7 +86,12 @@ export function waterButtons(unit: 'oz' | 'ml', preferred: readonly number[]): W
   const amounts: number[] = [];
   for (const n of [...preferred, ...stock.map((q) => q.amount)]) {
     if (amounts.length >= 3) break;
-    if (Number.isFinite(n) && n > 0 && !amounts.includes(n)) amounts.push(n);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    // Within 10% of one already there is the same vessel: a learned 16.9 oz
+    // (a 500 ml bottle read in ounces) stands in for the stock 16 rather than
+    // sitting beside it.
+    if (amounts.some((a) => Math.abs(a - n) <= a * 0.1)) continue;
+    amounts.push(n);
   }
   amounts.sort((a, b) => a - b);
   const isStock = amounts.every((n, i) => n === stock[i]?.amount);

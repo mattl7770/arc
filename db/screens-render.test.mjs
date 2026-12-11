@@ -142,8 +142,7 @@ import RecipeImportScreen, { ReviewDraft } from '../app/recipe-import.tsx';
 import RecipeFoldersScreen from '../app/recipe-folders.tsx';
 import RecipeReviseScreen from '../app/recipe-revise.tsx';
 import GroceryScreen from '../app/grocery.tsx';
-import NutritionScreen, { MACRO_BAR_FILL, MACRO_BAR_OVER } from '../app/nutrition.tsx';
-import { OVERFLOW_CAP } from '../src/lib/nutrition/bar.ts';
+import NutritionScreen, { MACRO_BAR_FILL, MACRO_BAR_WRAP } from '../app/nutrition.tsx';
 // Items 95/84 (2026-10-21) — the intake-by-hour fold, the weight record and
 // the recovery trends, all drawn from src/components/ui/chart.tsx.
 import { IntakeByHour } from '../src/components/nutrition/intake-pace.tsx';
@@ -382,47 +381,37 @@ function figureDrew(name, html) {
  * order.
  *
  * NativeWind's className is a babel transform that does not run here, so colour
- * is invisible in a server render — every view in a bar comes out as the same
- * class-less `<div>`. What IS visible is everything the bar computes, because it
- * rides inline `style` and `testID`:
+ * is invisible in a server render. What IS visible is everything the bar
+ * computes, because it rides inline `style` and `testID`:
  *
  *   level       the grade, off the bar's own `data-testid` (FB2);
- *   pct         the fill's `width:N%` — a share of the RAIL, which is the
- *               target, so it tops out at 100;
- *   terminator  whether the rail holds a second child after the fill — one-to-
- *               one with `met`, which is exactly when the fill reaches 100%;
- *   over        the run past the mark (FB3), as a share of the RAIL's length.
- *               The run's own `width` is a share of the room past the mark, and
- *               the room is `OVERFLOW_CAP` of the rail, so it converts back
- *               exactly. `null` when no run is drawn;
- *   cap         whether the run carries the `+`.
+ *   pct         the fill's `width:N%` — the first width in the bar, a share of
+ *               the RAIL (the target), so it tops out at 100;
+ *   terminator  the `macro-terminator` mark, one-to-one with `met`;
+ *   over        the WRAP (round 4, E2) as a share of the rail — `null` when the
+ *               bar does not wrap;
+ *   cap         whether the wrap is marked capped (over 200%);
+ *   figure      the `+340` printed at the bar's end, or null.
  *
- * ONE anchored pattern per bar rather than a scan for loose pieces: a run must
- * sit in the room that immediately follows THIS bar's rail, so it can never be
- * credited to a neighbour; and the room must declare `flex:` OVERFLOW_CAP, so a
- * bar whose room drifted from the cap `barFigure` draws against stops matching
- * and every count below fails loudly instead of passing on the wrong geometry.
- * The hue and its contrast are asserted numerically in
- * db/nutrition-remaining.test.mjs §13.
+ * Each bar is read from its own opening tag up to the next bar's, so a wrap or
+ * a figure can never be credited to a neighbour.
  */
 function readBars(html) {
-  const div = '<div class="css-view-g5y9jx"';
-  const roomFlex = String(OVERFLOW_CAP).replace('.', '\\.');
-  const pattern = new RegExp(
-    'data-testid="macro-bar-(optimal|good|caution|poor|unknown)">' +
-      `${div} style="flex:1">${div} style="width:([\\d.]+)%"></div>(${div}></div>)?</div>` +
-      `${div}></div>` +
-      `${div} style="flex:${roomFlex}">` +
-      `(?:${div} style="width:([\\d.]+)%" data-testid="macro-over">(${div} data-testid="macro-over-cap">)?)?`,
-    'g'
-  );
-  return [...html.matchAll(pattern)].map((m) => ({
-    level: m[1],
-    pct: Number(m[2]),
-    terminator: m[3] !== undefined,
-    over: m[4] === undefined ? null : Number(m[4]) * OVERFLOW_CAP,
-    cap: m[5] !== undefined,
-  }));
+  const starts = [...html.matchAll(/data-testid="macro-bar-(optimal|good|caution|poor|unknown)"/g)];
+  return starts.map((m, i) => {
+    const seg = html.slice(m.index, starts[i + 1]?.index ?? html.length);
+    const fill = /style="width:([\d.]+)%"/.exec(seg);
+    const wrap = /style="width:([\d.]+)%" data-testid="macro-wrap(-capped)?"/.exec(seg);
+    const figure = /data-testid="macro-excess"[^>]*>([^<]+)</.exec(seg);
+    return {
+      level: m[1],
+      pct: fill ? Number(fill[1]) : NaN,
+      terminator: seg.includes('data-testid="macro-terminator"'),
+      over: wrap ? Number(wrap[1]) : null,
+      cap: wrap ? wrap[2] !== undefined : false,
+      figure: figure ? figure[1] : null,
+    };
+  });
 }
 
 function barsDrawn(name, html, count, metCount) {
@@ -1156,9 +1145,9 @@ const db = getDb();
     const html = render('nutrition hub (at target)', NutritionScreen);
     // 42 + 46 + 95 = 183 of a 180 g protein target.
     barsDrawn('nutrition hub (at target)', html, 4, 1);
-    // FB3: 183 of 180 g is 3 g past the mark, so the protein bar now draws a run
-    // beyond its terminator — 1.67% of the rail, a sliver, which is the honest
-    // size of 3 g. Nothing else on this day is over, so nothing else draws one.
+    // 183 of 180 g is 3 g past the mark, so the protein bar wraps (round 4,
+    // E2) — 1.67% of the rail, a sliver, which is the honest size of 3 g — and
+    // prints +3. Nothing else on this day is over, so nothing else wraps.
     barsOver('nutrition hub (at target)', html, [
       [null, false],
       [(3 / 180) * 100, false],
@@ -1250,19 +1239,20 @@ const db = getDb();
     levels.every((l) => MACRO_BAR_FILL[l].startsWith('h-[6px] '))
       ? ok('every fill is 6px — the rail’s own height (4px before FB2)')
       : bad('a fill no longer matches the rail height');
-    // The run past the mark (FB3) is ONE literal whatever the grade: how far over
-    // the day went is behaviour, so it wears the accent and never the verdict's
-    // palette — the two meanings side by side, never sharing a colour.
-    MACRO_BAR_OVER.split(' ').includes('bg-pine') &&
-    !MACRO_BAR_OVER.includes('signal') &&
-    MACRO_BAR_OVER.split(' ').includes('h-[6px]')
-      ? ok(
-          `the run past the mark is the accent at the rail’s height, in every grade: "${MACRO_BAR_OVER}"`
-        )
-      : bad('the overflow run’s class', MACRO_BAR_OVER);
+    // The wrap (round 4, E2) is the grade's own colour, darker — whole literals
+    // per level, absolutely positioned over the fill at the rail's height.
+    levels.every(
+      (l) =>
+        MACRO_BAR_WRAP[l].includes(`bg-signal-${l}-wrap`) &&
+        MACRO_BAR_WRAP[l].split(' ').includes('h-[6px]') &&
+        MACRO_BAR_WRAP[l].split(' ').includes('absolute') &&
+        !MACRO_BAR_WRAP[l].includes('pine')
+    ) && Object.keys(MACRO_BAR_WRAP).length === levels.length
+      ? ok('the wrap is each grade’s own darker cut at the rail’s height; no accent on the bars')
+      : bad('the wrap’s class', JSON.stringify(MACRO_BAR_WRAP));
   }
 
-  console.log('5d. Over target — the run past the mark, and the + past the cap (FB3)');
+  console.log('5d. Over target — the wrap, its figure, and the cap past 200% (round 4, E2)');
   {
     // The owner, from the device: "the blue could also go over the bar again
     // for overflow." Until FB3 a bar stopped at its mark, so a day far over
@@ -1285,10 +1275,10 @@ const db = getDb();
     // terminators (kcal, protein, fat), and carbs short of its own.
     barsDrawn('nutrition hub (over)', html, 4, 3);
     barsOver('nutrition hub (over)', html, [
-      [(2900 / 2400 - 1) * 100, false], // +20.83%: a run a fifth of the rail long
-      [OVERFLOW_CAP * 100, true], // +66.7% fills the room and takes the +
-      [null, false], // under: no run
-      [null, false], // exactly on target: the mark, and nothing past it
+      [(2900 / 2400 - 1) * 100, false], // +20.83%: a fifth of the rail wraps
+      [(300 / 180 - 1) * 100, false], // +66.7%: two-thirds wraps, under the 200% cap
+      [null, false], // under: no wrap
+      [null, false], // exactly on target: the mark, and nothing over it
     ]);
     // …and the run says HOW FAR, never WHETHER. The kcal bar is `caution` (+21%
     // maintaining); the protein bar is `optimal` though it ran off the end of its
@@ -3672,14 +3662,20 @@ const db = getDb();
   // carry the SAME number, and it is the number that tap will log. The note
   // converts with them — 500 ml read under an ounce preference is 16.9 oz, so
   // the habit is stated as 16.9 oz rather than as a stored 500 nobody typed.
+  //
+  // Round 4 (E1): the buttons are his own amounts. The 500 ml he logs most is
+  // a button, read as 16.9 oz, and it stands in for the stock 16 oz (within
+  // 10%, the same bottle); the other two stay stock. Not the stock three any
+  // more, so they read Small / Medium / Large.
   expect('log tab (oz, learned amount)', ozLog, [
     '+8 oz',
-    '+16 oz',
+    '+16.9 oz',
     '+24 oz',
-    'Log 16 oz of water, Bottle',
+    'Log 16.9 oz of water, Medium',
     'usually 16.9 oz',
   ]);
   refute('log tab (oz, learned amount)', ozLog, [
+    '+16 oz',
     '+240 ml',
     '+500 ml',
     '+750 ml',

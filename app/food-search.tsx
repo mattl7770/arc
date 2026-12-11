@@ -299,12 +299,7 @@ export default function FoodSearchScreen() {
    */
   const saveItems = (items: NewMealItem[], name: string) => {
     if (items.length === 0) return;
-    // The caffeine cut-off guards tonight's sleep; a past day cannot move it.
-    const confirm =
-      logDay === todayISODate()
-        ? confirmCaffeine
-        : (_items: NewMealItem[], save: () => void, _options?: unknown) => save();
-    confirm(
+    confirmCaffeine(
       items,
       () => {
         const db = getDb();
@@ -335,7 +330,8 @@ export default function FoodSearchScreen() {
           console.warn('[food-search] add failed', error);
         }
       },
-      { into: targetMealId }
+      // A new meal on a past day saves without asking (round 4, E4).
+      { into: targetMealId, date: logDay }
     );
   };
 

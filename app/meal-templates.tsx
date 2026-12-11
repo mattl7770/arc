@@ -97,13 +97,15 @@ export default function MealTemplatesScreen() {
    *  it asks first, over the very items the template logs. */
   const logNow = (id: string) => {
     const day = logDayFromParam(date, todayISODate());
-    const write = () => {
-      logMealFromTemplate(getDb(), id, day, logTimeFor(day, todayISODate(), new Date()));
-      router.back();
-    };
-    // The cut-off guards tonight's sleep; a past day's meal cannot move it.
-    if (day !== todayISODate()) return write();
-    confirmCaffeine(templateItemsToLog(getDb(), id), write);
+    // A meal on a past day saves without asking (`date`, round 4 E4).
+    confirmCaffeine(
+      templateItemsToLog(getDb(), id),
+      () => {
+        logMealFromTemplate(getDb(), id, day, logTimeFor(day, todayISODate(), new Date()));
+        router.back();
+      },
+      { date: day }
+    );
   };
 
   const remove = (id: string) => {

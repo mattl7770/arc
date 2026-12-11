@@ -1284,11 +1284,11 @@ function LogSheet({
    *  asks first, over the counted lines (the ones that become priced items). */
   const log = () => {
     if (!canLog) return;
-    // The cut-off guards tonight's sleep; a past day's meal cannot move it.
-    if (logDayFromParam(dayParam, todayISODate()) !== todayISODate()) return writeLog();
     confirmCaffeine(
       scaled.filter((line) => line.state === 'counted'),
-      writeLog
+      writeLog,
+      // A meal on a past day saves without asking (round 4, E4).
+      { date: logDayFromParam(dayParam, todayISODate()) }
     );
   };
 

@@ -420,7 +420,12 @@ function MacroBar({
         {/* The terminator. Absolutely positioned at the rail's right end rather
             than appended after the fill, so it marks where the TARGET is and
             not where the fill happens to stop. */}
-        {met ? <View className="absolute right-0 top-0 h-[6px] w-[3px] bg-ink" /> : null}
+        {met ? (
+          <View
+            testID="macro-terminator"
+            className="absolute right-0 top-0 h-[6px] w-[3px] bg-ink"
+          />
+        ) : null}
       </View>
       {figure !== null ? (
         <Text testID="macro-excess" className="font-mono text-[11px] leading-3 text-ink-secondary">

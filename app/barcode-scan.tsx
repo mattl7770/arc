@@ -688,10 +688,8 @@ export default function BarcodeScanScreen() {
    * Cancel leaves the portion sheet open, as it was.
    */
   const addItem = (item: NewMealItem, food: FoodRow) =>
-    // The cut-off guards tonight's sleep; a past day's meal cannot move it.
-    logDay === todayISODate()
-      ? confirmCaffeine([item], () => writeItem(item, food), { into: targetMealId })
-      : writeItem(item, food);
+    // A new meal on a past day saves without asking (round 4, E4).
+    confirmCaffeine([item], () => writeItem(item, food), { into: targetMealId, date: logDay });
 
   const writeItem = (item: NewMealItem, food: FoodRow) => {
     const db = getDb();

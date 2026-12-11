@@ -39,6 +39,10 @@ export type ConfirmCaffeineOptions = {
   into?: string | null;
   /** What the same meal already held (a revision): only added caffeine asks. */
   priorMg?: number;
+  /** The day a NEW meal is filed on (round 4, E4: the Eat tab logs onto past
+   *  days). A past day saves without asking: the cut-off guards tonight's
+   *  sleep, and a meal filed on last Tuesday cannot move it. Absent: today. */
+  date?: string;
 };
 
 /** The warning for this save, or null — never throws. */
@@ -51,6 +55,9 @@ function warningFor(
     // The common case first, before anything touches the mission: the rule is
     // off, or nothing here carries caffeine.
     if (!getCaffeineCutoff(db).enabled || caffeineMgOf(items) < CAFFEINE_FLOOR_MG) return null;
+    if (!options.into && options.date !== undefined && options.date !== todayISODate()) {
+      return null;
+    }
     let when: LogWhen | null = null;
     if (options.into) {
       when = mealWhen(db, options.into);

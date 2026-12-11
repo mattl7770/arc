@@ -1579,7 +1579,12 @@ console.log('15. 0066 adds food_log_ratings beside meals logged before it');
     db.prepare('SELECT * FROM meals ORDER BY id').all(),
     db.prepare('SELECT * FROM meal_items ORDER BY id').all(),
   ]);
-  const result = migrate(executor(db), MIGRATIONS);
+  // Up to 0066 only: a later migration may add a column to `meals` (0068 does),
+  // which is not this section's question.
+  const result = migrate(
+    executor(db),
+    MIGRATIONS.filter((m) => m.version <= 66)
+  );
   result.applied.includes('0066_food_log_ratings') &&
   db.prepare('PRAGMA user_version').get().user_version >= 66
     ? ok('0066 applied on a populated database; user_version moves to 66')
@@ -1597,6 +1602,40 @@ console.log('15. 0066 adds food_log_ratings beside meals logged before it');
   db.prepare('SELECT count(*) n FROM food_log_ratings').get().n === 0
     ? ok('a meal logged before 0066 can be rated, and its rating goes with it')
     : bad('rating outlived its meal');
+  db.close();
+}
+
+// ===========================================================================
+// 16. 0068 — `meals.estimate_check` (round 4, L7). A nullable column on a
+//     populated table: every existing meal reads NULL (no check mark), JSON is
+//     guarded, and the rest of the row is untouched.
+// ===========================================================================
+console.log('16. 0068 gives a meal its estimate check without touching an existing one');
+{
+  const db = new DatabaseSync(':memory:');
+  stageAt(db, 67) === 67 ? ok('staged at 67') : bad('stage at 67');
+  db.exec(
+    "INSERT INTO meals (id, date, name, kcal, source) VALUES ('m-1', '2026-10-20', 'Lunch', 520, 'ai_suggested');"
+  );
+  const before = db.prepare('SELECT * FROM meals').get();
+  migrate(executor(db), MIGRATIONS);
+  const after = db.prepare('SELECT * FROM meals').get();
+  db.prepare('PRAGMA user_version').get().user_version >= 68 &&
+  after.estimate_check === null &&
+  Object.keys(before).every((k) => after[k] === before[k])
+    ? ok('0068 applied; the old meal reads estimate_check NULL and is otherwise identical')
+    : bad('0068 on a populated database', JSON.stringify(after));
+  let refused = false;
+  try {
+    db.exec("UPDATE meals SET estimate_check = 'not json' WHERE id = 'm-1'");
+  } catch {
+    refused = true;
+  }
+  refused ? ok('a non-JSON check is refused') : bad('estimate_check accepted junk');
+  db.exec(`UPDATE meals SET estimate_check = '{"seen":false,"questions":[]}' WHERE id = 'm-1'`);
+  db.prepare('SELECT estimate_check FROM meals').get().estimate_check.includes('"seen":false')
+    ? ok('a check is stored as JSON')
+    : bad('check not stored');
   db.close();
 }
 
