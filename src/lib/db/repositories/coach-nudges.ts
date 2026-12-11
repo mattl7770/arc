@@ -35,7 +35,7 @@
  * A nudge whose moment has passed is history, never cancelled: it went out.
  */
 import type { Database } from '../database';
-import { shiftISODate, todayISODate, getDayStartsAt } from '../date';
+import { logicalDayUtcRange, shiftISODate, todayISODate, getDayStartsAt } from '../date';
 import { newId } from '../id';
 import { getOrCreateUser } from './user';
 import {
@@ -48,6 +48,8 @@ import {
   nudgeDayLabel,
   planNudges,
   REFUSAL_WORDS,
+  resolveAboutTag,
+  type AboutTag,
   type NudgeDirective,
   type NudgeRejection,
   type NudgeReply,
@@ -66,6 +68,8 @@ export type CoachNudgeRow = {
   time: string;
   body: string;
   status: CoachNudgeStatus;
+  /** What it is about (0071, round 4 C4), or null. See {@link settleNudges}. */
+  about: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -455,6 +459,11 @@ export function applyNudgeReply(
     a.day === b.day && a.time === b.time && a.body === b.body;
 
   const kept = ahead.filter((row) => plan.accepted.some((nudge) => sameAs(row, nudge)));
+  // A restatement that names an ABOUT sets it; one that names none keeps the
+  // row's own (the directive says so), so repeating a plan never loses it.
+  const retarget = kept
+    .map((row) => ({ row, nudge: plan.accepted.find((nudge) => sameAs(row, nudge))! }))
+    .filter(({ row, nudge }) => !!nudge.about && nudge.about !== row.about);
   const cancelled = ahead.filter((row) => !kept.includes(row));
   const fresh = plan.accepted.filter((nudge) => !kept.some((row) => sameAs(row, nudge)));
   const added: UpcomingNudge[] = [];
@@ -463,13 +472,17 @@ export function applyNudgeReply(
     for (const row of cancelled) {
       db.run(`UPDATE coach_nudges SET status = 'cancelled' WHERE id = ?`, [row.id]);
     }
+    for (const { row, nudge } of retarget) {
+      db.run('UPDATE coach_nudges SET about = ? WHERE id = ?', [nudge.about!, row.id]);
+    }
     for (const nudge of fresh) {
       const id = newId(db);
-      db.run('INSERT INTO coach_nudges (id, day, time, body) VALUES (?, ?, ?, ?)', [
+      db.run('INSERT INTO coach_nudges (id, day, time, body, about) VALUES (?, ?, ?, ?, ?)', [
         id,
         nudge.day,
         nudge.time,
         nudge.body,
+        nudge.about ?? null,
       ]);
       const row = getNudge(db, id);
       if (row) added.push({ ...row, when: nudge.when });
@@ -499,13 +512,17 @@ export function nudgeDirectiveFor(
   if (!settings.enabled) return null;
   const today = todayISODate(now, dayStartsAt);
   const bare = ({ day, time, body }: CoachNudgeRow): ProposedNudge => ({ day, time, body });
+  const described = (row: CoachNudgeRow) => {
+    const label = row.about ? describeAbout(db, row.about) : null;
+    return { ...bare(row), ...(label ? { aboutLabel: label } : {}) };
+  };
   return {
     today,
     tomorrow: shiftISODate(today, 1),
     clock: clockOf(now),
     quietStart: settings.quietStart,
     quietEnd: settings.quietEnd,
-    pending: upcomingNudges(db, now, dayStartsAt).map(bare),
+    pending: upcomingNudges(db, now, dayStartsAt).map(described),
     sentToday: sentNudgesFrom(db, today, now, dayStartsAt)
       .filter((row) => row.day === today)
       .map(bare),
@@ -532,4 +549,154 @@ export function describeNudgePlan(outcome: NudgeApplyOutcome, today: string): st
     'Planned notifications',
     ...now.map((row) => `${nudgeDayLabel(row.day, today)}, ${row.time} · ${row.body}`),
   ].join('\n');
+}
+
+// --- What a nudge is about (0071, round 4 C4) -------------------------------------
+
+/** The protocol item a mission row came from, or null for a one-off row. */
+function itemOfRow(db: Database, rowId: string): string | null {
+  const row = db.get<{ item: string | null }>(
+    `SELECT json_extract(value, '$.item') AS item FROM log_entries WHERE id = ?`,
+    [rowId]
+  );
+  return typeof row?.item === 'string' && row.item.length > 0 ? row.item : null;
+}
+
+/**
+ * Resolve every `ABOUT` the reply's lines named against the tags this pass was
+ * shown (its Top of Home block). A line whose tag names nothing keeps
+ * `about: null` and is refused by `planNudges` ('unknown-about'). Reads only.
+ */
+export function resolveNudgeAbouts(
+  db: Database,
+  reply: NudgeReply,
+  tags: readonly AboutTag[]
+): NudgeReply {
+  if (!reply.proposals.some((nudge) => nudge.aboutTag !== undefined)) return reply;
+  return {
+    ...reply,
+    proposals: reply.proposals.map((nudge) =>
+      nudge.aboutTag === undefined
+        ? nudge
+        : { ...nudge, about: resolveAboutTag(nudge.aboutTag, tags, (id) => itemOfRow(db, id)) }
+    ),
+  };
+}
+
+/** A stored `about` split into its kind and id (`meal` → kind only). */
+function splitAbout(about: string): { kind: string; id: string } {
+  const colon = about.indexOf(':');
+  return colon === -1
+    ? { kind: about, id: '' }
+    : { kind: about.slice(0, colon), id: about.slice(colon + 1) };
+}
+
+/** What a stored `about` is, in words the next pass can read. */
+export function describeAbout(db: Database, about: string): string {
+  const { kind, id } = splitAbout(about);
+  const title = (sql: string) => db.get<{ title: string }>(sql, [id])?.title;
+  switch (kind) {
+    case 'routine':
+      return `saved workout "${title('SELECT name AS title FROM routines WHERE id = ?') ?? 'deleted'}"`;
+    case 'item':
+      return `row "${
+        title(
+          `SELECT title FROM log_entries WHERE json_extract(value, '$.item') = ?
+           ORDER BY created_at DESC LIMIT 1`
+        ) ?? 'protocol item'
+      }"`;
+    case 'row':
+      return `row "${title('SELECT title FROM log_entries WHERE id = ?') ?? 'deleted'}"`;
+    case 'reminder':
+      return `reminder "${title('SELECT title FROM reminders WHERE id = ?') ?? 'deleted'}"`;
+    default:
+      return `any ${about}`;
+  }
+}
+
+/**
+ * Is the thing a nudge is about DONE? A fact, never a judgment: a row of that
+ * kind landed on the nudge's logical day after the nudge was planned, the
+ * named row was ticked or skipped (or deleted), the reminder was completed or
+ * turned off. What it is about was the model's choice when it wrote the line;
+ * this only reads the record.
+ */
+export function nudgeAboutDone(
+  db: Database,
+  nudge: Pick<CoachNudgeRow, 'day' | 'about' | 'created_at'>,
+  dayStartsAt: string = getDayStartsAt()
+): boolean {
+  if (!nudge.about) return false;
+  const since = nudge.created_at;
+  const day = nudge.day;
+  const exists = (sql: string, params: string[]) => db.get(sql, params) !== undefined;
+  const { kind, id } = splitAbout(nudge.about);
+  switch (kind) {
+    case 'workout':
+      return exists(`SELECT 1 FROM workouts WHERE date = ? AND created_at >= ? LIMIT 1`, [
+        day,
+        since,
+      ]);
+    case 'meal':
+      return exists(`SELECT 1 FROM meals WHERE date = ? AND created_at >= ? LIMIT 1`, [day, since]);
+    case 'weight': {
+      const range = logicalDayUtcRange(day, dayStartsAt);
+      return exists(
+        `SELECT 1 FROM body_metrics WHERE weight_kg IS NOT NULL AND created_at >= ?
+           AND measured_at >= ? AND measured_at < ? LIMIT 1`,
+        [since, range.startUtc, range.endUtc]
+      );
+    }
+    case 'water':
+      return exists(
+        `SELECT 1 FROM wearable_data WHERE metric_type = 'water_ml' AND date = ? AND created_at >= ? LIMIT 1`,
+        [day, since]
+      );
+    case 'routine':
+      return exists(
+        `SELECT 1 FROM workouts WHERE date = ? AND routine_id = ? AND created_at >= ? LIMIT 1`,
+        [day, id, since]
+      );
+    case 'item':
+      // That item's own row on the nudge's day; a carried copy of an older
+      // debt is a different obligation and settles nothing here.
+      return exists(
+        `SELECT 1 FROM log_entries e JOIN daily_logs d ON d.id = e.daily_log_id
+         WHERE d.date = ? AND json_extract(e.value, '$.item') = ?
+           AND COALESCE(json_extract(e.value, '$.carried'), 0) = 0
+           AND e.status IN ('completed', 'skipped') LIMIT 1`,
+        [day, id]
+      );
+    case 'row': {
+      const row = db.get<{ status: string }>('SELECT status FROM log_entries WHERE id = ?', [id]);
+      return !row || row.status === 'completed' || row.status === 'skipped';
+    }
+    case 'reminder': {
+      const row = db.get<{ status: string }>('SELECT status FROM reminders WHERE id = ?', [id]);
+      return !row || row.status !== 'active';
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Cancel every pending nudge still ahead whose thing is done (round 4, C4:
+ * "cancelled when that is done"). Settling is a fact, so code does it; whether
+ * to plan something else is the next pass's call. Returns what it cancelled.
+ *
+ * Called before every OS resync (so a tick, a meal or a session that ends in
+ * one takes the buzz off the phone), when the Coach tab lists them, before a
+ * pass reads the pending set, and when ARC goes to the background.
+ */
+export function settleNudges(
+  db: Database,
+  now: Date = new Date(),
+  dayStartsAt: string = getDayStartsAt()
+): UpcomingNudge[] {
+  const settled = upcomingRows(db, now, dayStartsAt).filter((row) =>
+    nudgeAboutDone(db, row, dayStartsAt)
+  );
+  for (const row of settled) cancelNudge(db, row.id);
+  return settled;
 }

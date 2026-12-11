@@ -4,7 +4,8 @@ import type { ChatMessage } from '@/types/coach';
 import { getDb } from '@/lib/db/client';
 import { calendarBlockFor } from '@/lib/calendar/context';
 
-import { runCoachTurn, type FetchLike } from './model-client';
+import { CoachTurnError, runCoachTurn, type FetchLike } from './model-client';
+import { plainVoice, plainVoiceStream } from './plain-voice';
 import { apiKeyStore } from './api-key-store';
 import { buildCoachSystemPrompt } from './system-prompt';
 import { buildTurnContext } from './turn-context';
@@ -154,6 +155,10 @@ export async function streamCoachReply(
     calendar,
   });
 
+  // Plain voice (round 4, C8): the stream is filtered as it arrives (a
+  // sentence that may change is held until it ends) and the settled turn,
+  // which the bubble is replaced with and the thread stores, is filtered whole.
+  const onToken = plainVoiceStream(options.onToken);
   const result = await runCoachTurn(
     {
       apiKey,
@@ -187,7 +192,7 @@ export async function streamCoachReply(
         : null,
     },
     {
-      onToken: options.onToken,
+      onToken,
       signal: options.signal,
       onWebSearchUnavailable: () => apiKeyStore.markWebSearchUnavailable(),
       onToolCall: ({ name }) => options.onToolCall?.({ name, label: humanizeToolName(name) }),
@@ -239,7 +244,13 @@ export async function streamCoachReply(
         );
       },
     }
-  );
+  ).catch((error: unknown) => {
+    // A failed turn's partial text is stored too, so it is filtered the same.
+    if (error instanceof CoachTurnError) {
+      throw new CoachTurnError(error, plainVoice(error.partialText), error.toolCalls);
+    }
+    throw error;
+  });
 
   // A refusal can arrive with no text streamed; leave the bubble honest.
   if (result.stopReason === 'refusal' && result.text.trim().length === 0) {
@@ -248,7 +259,7 @@ export async function streamCoachReply(
     // Both: the transcript is empty exactly when the settled text is.
     return { ...result, text: line, transcript: line };
   }
-  return result;
+  return { ...result, text: plainVoice(result.text), transcript: plainVoice(result.transcript) };
 }
 
 // --- The honest mock (no key set) --------------------------------------------

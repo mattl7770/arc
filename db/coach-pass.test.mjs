@@ -29,9 +29,15 @@ import {
   EVENING_FROM,
   getPassState,
   isEveningAt,
+  dueReplan,
   markPassRan,
+  newDataSince,
+  REPLAN_MIN_GAP_MIN,
+  REPLANS_PER_DAY,
   setPassState,
+  stampPassRun,
 } from '../src/lib/ai/pass-schedule.ts';
+import { setUsagePolicySource } from '../src/lib/ai/usage-policy.ts';
 import {
   carriesNumber,
   checkinAfterQuiet,
@@ -40,6 +46,7 @@ import {
   inQuietHours,
   parseNudgeReply,
   planNudges,
+  resolveAboutTag,
   NUDGE_MAX_CHARS,
   NUDGE_MAX_PER_DAY,
 } from '../src/lib/notifications/nudge-plan.ts';
@@ -280,7 +287,10 @@ console.log('3b. isPassSkip: the sentinel survives a preamble, a real note survi
     '…and a note that merely mentions the sentinel on the way to a real point',
     'SKIP is what I would normally say here, but your sleep debt is 6 h and worth naming.'
   );
-  spoken('…a dash-clause that carries a figure is a note', 'Skip — your HRV is 36 against 50, so rest.');
+  spoken(
+    '…a dash-clause that carries a figure is a note',
+    'Skip — your HRV is 36 against 50, so rest.'
+  );
   spoken(
     '…as is one longer than a clause',
     'Skip — you have trained hard all week and the evening should be about recovery, not more load.'
@@ -1039,7 +1049,9 @@ console.log(
   CHECKIN_AFTER_QUIET_MIN === 5 &&
   DEFAULT_NUDGE_SETTINGS.checkinTime === '07:05' &&
   DEFAULT_NUDGE_SETTINGS.checkinFollowsQuiet === true
-    ? ok('“just after” is five minutes: the default check-in is 07:05, after quiet hours end at 07:00')
+    ? ok(
+        '“just after” is five minutes: the default check-in is 07:05, after quiet hours end at 07:00'
+      )
     : bad('default timing', JSON.stringify(DEFAULT_NUDGE_SETTINGS));
   checkinAfterQuiet('21:30', '06:30') === '06:35' &&
   checkinAfterQuiet('22:00', '23:58') === '00:03' &&
@@ -1057,7 +1069,9 @@ console.log(
   // FOLLOWS: moving quiet hours moves the check-in, because he never set it.
   let s = save({ quietEnd: '06:30' });
   s.checkinTime === '06:35' && s.checkinFollowsQuiet && prefs().checkin === 'follow'
-    ? ok('moving quiet hours to end at 06:30 moves the check-in to 06:35; the rule is stored, not the time')
+    ? ok(
+        'moving quiet hours to end at 06:30 moves the check-in to 06:35; the rule is stored, not the time'
+      )
     : bad('follows quiet end', JSON.stringify({ s, stored: prefs() }));
   s = save({ quietStart: '22:30' });
   s.checkinTime === '06:35'
@@ -1110,7 +1124,9 @@ console.log(
   // A blob written before 2026-09-26 carries checkinTime, and null was the
   // old opt-in default: it reads as the new default; a time is kept.
   const user = (json) => db.run('UPDATE users SET preferences = ?', [JSON.stringify(json)]);
-  user({ coachNudges: { enabled: true, quietStart: '21:30', quietEnd: '07:00', checkinTime: null } });
+  user({
+    coachNudges: { enabled: true, quietStart: '21:30', quietEnd: '07:00', checkinTime: null },
+  });
   const legacyOff = nudgeRepo.getNudgeSettings(db);
   user({
     coachNudges: { enabled: true, quietStart: '21:30', quietEnd: '07:00', checkinTime: '07:15' },
@@ -1146,7 +1162,7 @@ console.log('N5. the directive: nudge instructions only when on, in the pass, na
   );
   const context = nudgeRepo.nudgeDirectiveFor(db, NOW, ZERO);
   const daily = passDirective({ kind: 'daily' }, TODAY, context);
-  daily.includes('NUDGE YYYY-MM-DD HH:MM text') &&
+  daily.includes('NUDGE YYYY-MM-DD HH:MM [ABOUT target] text') &&
   daily.includes('Quiet hours are 21:30–07:00') &&
   daily.includes(`${TOMORROW} 07:30 Leg day. Eat before you lift.`) &&
   daily.includes('NUDGE NONE')
@@ -1155,7 +1171,11 @@ console.log('N5. the directive: nudge instructions only when on, in the pass, na
   daily.includes(PASS_SKIP) && daily.includes('NUDGE lines are the one exception')
     ? ok('…and SKIP still stands, with nudge lines allowed beside it')
     : bad('skip with nudges');
-  !/(readiness|HRV|deload|workout|volume)/i.test(daily)
+  // The ABOUT grammar (round 4, C4) names the kinds a nudge can be settled by
+  // ("workout", "meal"); that is vocabulary, not a scenario, so it is left out.
+  !/(readiness|HRV|deload|workout|volume)/i.test(
+    daily.replace(/- ABOUT names[\s\S]*?is dropped\./, '')
+  )
     ? ok('…and still names no scenario — what to nudge about is the model’s call')
     : bad('nudge block prescribes a scenario');
   !passDirective({ kind: 'daily' }, TODAY).includes('NUDGE')
@@ -1241,7 +1261,7 @@ console.log('N7. a pass that plans: rows written, the thread records it, the not
       ),
     });
     outcome === 'ran' ? ok('the pass spoke') : bad('outcome', outcome);
-    directiveOf(requests[0]).includes('NUDGE YYYY-MM-DD HH:MM text')
+    directiveOf(requests[0]).includes('NUDGE YYYY-MM-DD HH:MM [ABOUT target] text')
       ? ok('the nudge instructions rode the pass’s own message')
       : bad('directive missing nudge block');
     coachPassStore.getMessage() === 'Protein has been under target three days running.'
@@ -1827,6 +1847,253 @@ console.log('N17. the tap lands where its answer is');
   tapKey({ notification: { request: { content: {} } } }) === null
     ? ok('no identifier, nothing to remember it by')
     : bad('key without identifier');
+}
+
+console.log(
+  'C4. a nudge names what it is about, is cancelled when that is done, and new data replans'
+);
+{
+  const LATE = '2999-01-01T00:00:00.000Z';
+  const EARLY = '2000-01-01T00:00:00.000Z';
+  const ahead = (db) => nudgeRepo.upcomingRows(db, NOW, ZERO);
+
+  // The grammar.
+  const reply = parseNudgeReply(
+    [
+      `NUDGE ${TOMORROW} 07:30 ABOUT meal Eat before you lift.`,
+      `NUDGE ${TOMORROW} 17:00 ABOUT m1 Creatine with dinner.`,
+      `NUDGE ${TOMORROW} 08:00 About to train? Eat first.`,
+    ].join('\n')
+  );
+  reply.proposals[0].aboutTag === 'meal' &&
+  reply.proposals[0].body === 'Eat before you lift.' &&
+  reply.proposals[1].aboutTag === 'm1' &&
+  reply.proposals[2].aboutTag === undefined &&
+  reply.proposals[2].body === 'About to train? Eat first.'
+    ? ok('ABOUT after the time is read as the target; "About to…" in words stays words')
+    : bad('about grammar', JSON.stringify(reply.proposals));
+
+  const tags = [
+    { tag: 'm1', kind: 'row', id: 'row-a' },
+    { tag: 'm2', kind: 'row', id: 'row-b' },
+    { tag: 'w1', kind: 'routine', id: 'rt-1' },
+    { tag: 'r1', kind: 'reminder', id: 'rem-1' },
+    { tag: 'e1', kind: 'experiment', id: 'exp-1' },
+  ];
+  const itemOf = (id) => (id === 'row-a' ? 'item-creatine' : null);
+  resolveAboutTag('meal', tags, itemOf) === 'meal' &&
+  resolveAboutTag('M1', tags, itemOf) === 'item:item-creatine' &&
+  resolveAboutTag('m2', tags, itemOf) === 'row:row-b' &&
+  resolveAboutTag('w1', tags, itemOf) === 'routine:rt-1' &&
+  resolveAboutTag('r1', tags, itemOf) === 'reminder:rem-1' &&
+  resolveAboutTag('e1', tags, itemOf) === null &&
+  resolveAboutTag('m9', tags, itemOf) === null
+    ? ok(
+        'a protocol row resolves to its item (so tomorrow can name it), a one-off to the row; an experiment or unknown tag to nothing'
+      )
+    : bad('resolveAboutTag');
+
+  const unresolved = planNudges({
+    proposals: [{ day: TOMORROW, time: '09:00', body: 'Go.', aboutTag: 'm9', about: null }],
+    sent: [],
+    now: NOW,
+    dayStartsAt: ZERO,
+    quietStart: '21:30',
+    quietEnd: '07:00',
+  });
+  unresolved.accepted.length === 0 && unresolved.rejected[0]?.reason === 'unknown-about'
+    ? ok('a tag the pass was not shown refuses the line, never keeps it with a guess')
+    : bad('unknown-about', JSON.stringify(unresolved));
+
+  // Stored, restated, settled.
+  const { db, raw } = freshDb();
+  const resolved = nudgeRepo.resolveNudgeAbouts(
+    db,
+    parseNudgeReply(
+      `NUDGE ${TOMORROW} 07:30 ABOUT meal Eat before you lift.\nNUDGE ${TOMORROW} 12:30 Walk after lunch.`
+    ),
+    []
+  );
+  nudgeRepo.applyNudgeReply(db, resolved, NOW, ZERO);
+  const rows = ahead(db);
+  rows.length === 2 && rows[0].about === 'meal' && rows[1].about === null
+    ? ok('the row keeps what it is about (0071); a line that named nothing keeps null')
+    : bad('stored about', JSON.stringify(rows));
+  nudgeRepo.applyNudgeReply(
+    db,
+    parseNudgeReply(
+      `NUDGE ${TOMORROW} 07:30 Eat before you lift.\nNUDGE ${TOMORROW} 12:30 Walk after lunch.`
+    ),
+    NOW,
+    ZERO
+  );
+  ahead(db)[0].about === 'meal'
+    ? ok('a restatement that names no ABOUT keeps the row’s own')
+    : bad('restated about lost');
+  const directive = nudgeRepo.nudgeDirectiveFor(db, NOW, ZERO);
+  passDirective({ kind: 'daily' }, TODAY, directive).includes(
+    'Eat before you lift. (about: any meal)'
+  )
+    ? ok('the next pass is told, in words, what a pending nudge is about')
+    : bad('about label in directive');
+
+  // A meal from BEFORE the plan settles nothing; one after it does.
+  raw
+    .prepare(`INSERT INTO meals (id, date, name, created_at) VALUES ('m-old', ?, 'Toast', ?)`)
+    .run(TOMORROW, EARLY);
+  nudgeRepo.settleNudges(db, NOW, ZERO).length === 0
+    ? ok('a meal logged before the nudge was planned does not settle it')
+    : bad('early meal settled');
+  raw
+    .prepare(`INSERT INTO meals (id, date, name, created_at) VALUES ('m-new', ?, 'Oats', ?)`)
+    .run(TOMORROW, LATE);
+  const settled = nudgeRepo.settleNudges(db, NOW, ZERO);
+  settled.length === 1 &&
+  nudgeRepo.getNudge(db, settled[0].id).status === 'cancelled' &&
+  ahead(db).length === 1 &&
+  ahead(db)[0].about === null
+    ? ok('a meal on its day after it was planned cancels the meal nudge, and only that one')
+    : bad('meal settle', JSON.stringify(settled));
+
+  // A protocol item named for tomorrow: settled by tomorrow's row of that item.
+  const { db: db2, raw: raw2 } = freshDb();
+  raw2.prepare(`INSERT INTO daily_logs (id, date) VALUES ('dl-t', ?)`).run(TODAY);
+  raw2.prepare(`INSERT INTO daily_logs (id, date) VALUES ('dl-n', ?)`).run(TOMORROW);
+  raw2
+    .prepare(
+      `INSERT INTO log_entries (id, daily_log_id, type, title, value) VALUES ('row-a', 'dl-t', 'supplement', 'Creatine', '{"item":"item-creatine"}')`
+    )
+    .run();
+  const withItem = nudgeRepo.resolveNudgeAbouts(
+    db2,
+    parseNudgeReply(`NUDGE ${TOMORROW} 17:00 ABOUT m1 Creatine with dinner.`),
+    [{ tag: 'm1', kind: 'row', id: 'row-a' }]
+  );
+  nudgeRepo.applyNudgeReply(db2, withItem, NOW, ZERO);
+  ahead(db2)[0]?.about === 'item:item-creatine'
+    ? ok('an m tag on tomorrow’s line is stored as the protocol item')
+    : bad('item about', JSON.stringify(ahead(db2)));
+  raw2.prepare(`UPDATE log_entries SET status = 'completed' WHERE id = 'row-a'`).run();
+  nudgeRepo.settleNudges(db2, NOW, ZERO).length === 0
+    ? ok('ticking TODAY’s row does not settle tomorrow’s nudge')
+    : bad('today tick settled tomorrow');
+  raw2
+    .prepare(
+      `INSERT INTO log_entries (id, daily_log_id, type, title, value, status) VALUES ('row-c', 'dl-n', 'supplement', 'Creatine', '{"item":"item-creatine","carried":true}', 'completed')`
+    )
+    .run();
+  nudgeRepo.settleNudges(db2, NOW, ZERO).length === 0
+    ? ok('a carried copy of an older debt does not settle it either')
+    : bad('carried settled');
+  raw2
+    .prepare(
+      `INSERT INTO log_entries (id, daily_log_id, type, title, value, status) VALUES ('row-n', 'dl-n', 'supplement', 'Creatine', '{"item":"item-creatine"}', 'completed')`
+    )
+    .run();
+  nudgeRepo.settleNudges(db2, NOW, ZERO).length === 1 && ahead(db2).length === 0
+    ? ok('tomorrow’s own row of that item, ticked, cancels it')
+    : bad('item settle');
+
+  // A one-off row and a reminder.
+  const rowDone = nudgeRepo.nudgeAboutDone;
+  const base = { day: TOMORROW, created_at: EARLY };
+  raw2
+    .prepare(
+      `INSERT INTO log_entries (id, daily_log_id, type, title) VALUES ('row-x', 'dl-t', 'habit', 'Call the clinic')`
+    )
+    .run();
+  !rowDone(db2, { ...base, about: 'row:row-x' }, ZERO) &&
+  rowDone(db2, { ...base, about: 'row:gone' }, ZERO) &&
+  !rowDone(db2, { ...base, about: null }, ZERO)
+    ? ok('an open row is not done, a deleted one is, and a nudge about nothing never settles')
+    : bad('row about');
+  const reminderId = createReminder(db2, { title: 'Stretch', time: '18:00' }, NOW);
+  !rowDone(db2, { ...base, about: `reminder:${reminderId}` }, ZERO)
+    ? ok('an active reminder is not done')
+    : bad('active reminder done');
+  raw2.prepare(`UPDATE reminders SET status = 'done' WHERE id = ?`).run(reminderId);
+  rowDone(db2, { ...base, about: `reminder:${reminderId}` }, ZERO)
+    ? ok('…and a completed one is')
+    : bad('done reminder');
+
+  // The replan trigger.
+  const { db: db3, raw: raw3 } = freshDb();
+  nudgeRepo.applyNudgeReply(
+    db3,
+    parseNudgeReply(`NUDGE ${TOMORROW} 07:30 Leg day. Eat before you lift.`),
+    NOW,
+    ZERO
+  );
+  const previous = setUsagePolicySource(() => ({
+    readable: true,
+    stored: { level: 'generous' },
+    spentTodayUsd: 0,
+  }));
+  try {
+    const at = (minutes) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
+    setPassState(db3, { ...getPassState(db3), lastRunAt: at(-40) });
+    dueReplan(db3, NOW) === null ? ok('no new data: no replan') : bad('replan without data');
+    raw3
+      .prepare(`INSERT INTO meals (id, date, name, created_at) VALUES ('m1', ?, 'Oats', ?)`)
+      .run(TODAY, at(-10));
+    const due = dueReplan(db3, NOW);
+    due?.kind === 'replan' && due.detail.includes('a meal logged')
+      ? ok('a meal since the last pass, with a nudge pending: one fresh look')
+      : bad('replan not due', JSON.stringify(due));
+    newDataSince(db3, at(-40)).length === 1 && newDataSince(db3, at(-5)).length === 0
+      ? ok('“new” is measured from the last pass’s start')
+      : bad('newDataSince');
+    setPassState(db3, { ...getPassState(db3), lastRunAt: at(-20) });
+    raw3
+      .prepare(`INSERT INTO meals (id, date, name, created_at) VALUES ('m2', ?, 'Eggs', ?)`)
+      .run(TODAY, at(-15));
+    dueReplan(db3, NOW) === null
+      ? ok(`at most every ${REPLAN_MIN_GAP_MIN} minutes, counted from the last pass of any kind`)
+      : bad('gap ignored');
+    setPassState(db3, {
+      ...getPassState(db3),
+      lastRunAt: at(-40),
+      replanDay: TODAY,
+      replans: REPLANS_PER_DAY,
+    });
+    dueReplan(db3, NOW) === null
+      ? ok(`at most ${REPLANS_PER_DAY} a day`)
+      : bad('daily cap ignored');
+    setPassState(db3, { ...getPassState(db3), replanDay: shiftISODate(TODAY, -1) });
+    dueReplan(db3, NOW)?.kind === 'replan'
+      ? ok('…counted per day: yesterday’s replans do not count today')
+      : bad('cap not per day');
+    stampPassRun(db3, NOW, true);
+    const stamped = getPassState(db3);
+    stamped.lastRunAt === NOW.toISOString() && stamped.replans === 1 && stamped.replanDay === TODAY
+      ? ok('a replan stamps its start and counts against the day')
+      : bad('stamp', JSON.stringify(stamped));
+    setPassState(db3, { ...getPassState(db3), lastRunAt: at(-40) });
+    setUsagePolicySource(() => ({
+      readable: true,
+      stored: { level: 'generous' },
+      spentTodayUsd: 99,
+    }));
+    dueReplan(db3, NOW) === null
+      ? ok('over the soft daily budget the day runs Lean, and Lean never replans')
+      : bad('budget ignored');
+    setUsagePolicySource(() => ({
+      readable: true,
+      stored: { level: 'generous' },
+      spentTodayUsd: 0,
+    }));
+    nudgeRepo.applyNudgeReply(db3, parseNudgeReply('NUDGE NONE'), NOW, ZERO);
+    dueReplan(db3, NOW) === null
+      ? ok('nothing pending: new data wakes nothing')
+      : bad('replan with nothing pending');
+  } finally {
+    setUsagePolicySource(previous);
+  }
+  passDirective({ kind: 'replan', detail: 'a meal logged' }, TODAY).includes(
+    'New since your last look: a meal logged'
+  )
+    ? ok('the replan pass is told what is new and that it may keep, rewrite or cancel')
+    : bad('replan opening');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

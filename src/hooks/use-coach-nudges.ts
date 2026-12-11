@@ -5,6 +5,7 @@ import { getDb } from '@/lib/db/client';
 import { getDayStartsAt, todayISODate } from '@/lib/db/date';
 import {
   cancelNudge,
+  settleNudges,
   upcomingNudges,
   type UpcomingNudge,
 } from '@/lib/db/repositories/coach-nudges';
@@ -23,6 +24,13 @@ export type CoachNudges = {
 
 function read(): { nudges: UpcomingNudge[]; today: string; blocked: boolean } {
   const now = new Date();
+  // What is already done is not listed as coming (round 4, C4). The OS copy
+  // goes at the next resync, which settles the same way.
+  try {
+    settleNudges(getDb(), now, getDayStartsAt());
+  } catch {
+    // Listed as it stands.
+  }
   return {
     nudges: upcomingNudges(getDb(), now, getDayStartsAt()),
     today: todayISODate(now),

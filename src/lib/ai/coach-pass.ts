@@ -56,7 +56,7 @@
 import { calendarBlockFor } from '@/lib/calendar/context';
 import type { Database } from '@/lib/db/database';
 import { getDayStartsAt, todayISODate } from '@/lib/db/date';
-import { nudgeDirectiveFor } from '@/lib/db/repositories/coach-nudges';
+import { nudgeDirectiveFor, resolveNudgeAbouts } from '@/lib/db/repositories/coach-nudges';
 import { dayPlanDirectiveFor } from '@/lib/db/repositories/day-plan';
 import { parsePlanReply, resolvePlan, type PlanResolution } from '@/lib/home/plan-lines';
 import { snoozedItems } from '@/lib/home/snooze-store';
@@ -74,6 +74,7 @@ import {
 
 import { apiKeyStore } from './api-key-store';
 import { computeFindings, findingsBlock } from './findings';
+import { plainLine, plainVoice } from './plain-voice';
 import { parsePassLines } from './proposal-lines';
 import {
   draftProposals,
@@ -110,8 +111,7 @@ export const PASS_SKIP = 'SKIP';
  * no figure) so a real note that opens "Skip —" and goes on to a number is
  * still a note; a hyphen needs a space before it, so "skip-level" is a word.
  */
-const SKIP_LINE =
-  /^[\s#>*_`"'“”‘’]*skip[\s*_`"'“”‘’.!]*(?:(?:[—–]|\s-{1,2})[^\n\d]{0,40})?$/i;
+const SKIP_LINE = /^[\s#>*_`"'“”‘’]*skip[\s*_`"'“”‘’.!]*(?:(?:[—–]|\s-{1,2})[^\n\d]{0,40})?$/i;
 
 /**
  * Did the pass decide to say nothing?
@@ -201,7 +201,11 @@ export type PassTrigger =
   | { kind: 'topic'; title: string; notes: string | null; firstLook: boolean }
   // The weekly review (weekly-review.ts): Sunday evening's look back at the
   // week, run by weekly-runner.ts with the report in `RunPassOptions.weekly`.
-  | { kind: 'weekly'; rangeLabel: string };
+  | { kind: 'weekly'; rangeLabel: string }
+  // New data landed while notifications it planned are pending (round 4, C4):
+  // one fresh look, which may keep, rewrite or cancel them (pass-schedule.ts
+  // `dueReplan` decides only WHEN, at most every 30 minutes and 6 a day).
+  | { kind: 'replan'; detail: string };
 
 /** He tapped something and is waiting on the reply. */
 export function isWaitingPass(trigger: PassTrigger): boolean {
@@ -281,6 +285,8 @@ function passOpening(trigger: PassTrigger, today: string): string {
             ]
           : []),
       ].join(' ');
+    case 'replan':
+      return `New since your last look: ${trigger.detail}. Notifications you planned are still pending, so look again: keep them, rewrite them or cancel them. The user did not ask for this.`;
     case 'weekly':
       // Only for completeness: passDirective hands a weekly pass to its own
       // directive (weekly-review.ts) before this is reached.
@@ -304,10 +310,14 @@ function passOpening(trigger: PassTrigger, today: string): string {
  * because the prompt is the guarantee.
  */
 function nudgeInstructions(trigger: PassTrigger, nudges: NudgeDirective): string[] {
-  const list = (items: { day?: string; time: string; body: string }[]) =>
+  const list = (items: { day?: string; time: string; body: string; aboutLabel?: string }[]) =>
     items.length === 0
       ? ['  none']
-      : items.map((item) => `  ${item.day ? `${item.day} ` : ''}${item.time} ${item.body}`);
+      : items.map(
+          (item) =>
+            `  ${item.day ? `${item.day} ` : ''}${item.time} ${item.body}` +
+            (item.aboutLabel ? ` (about: ${item.aboutLabel})` : '')
+        );
   return [
     '',
     `Phone notifications. It is now ${nudges.clock} on ${nudges.today}. You may also plan notifications`,
@@ -320,7 +330,12 @@ function nudgeInstructions(trigger: PassTrigger, nudges: NudgeDirective): string
         ]
       : []),
     'End your reply with one line per notification, exactly:',
-    'NUDGE YYYY-MM-DD HH:MM text',
+    'NUDGE YYYY-MM-DD HH:MM [ABOUT target] text',
+    '- ABOUT names what it is about, so it is cancelled once that is done: workout, meal, weight or',
+    '  water (settled by any of that kind logged that day after you plan it), or a tag from Top of',
+    '  Home: an m tag (that row ticked or skipped; on tomorrow, the same protocol item tomorrow), a w',
+    '  tag (a session of that saved workout that day), an r tag (that reminder done). Name one',
+    '  whenever the notification is about something they can do; a tag you were not shown is dropped.',
     `- The date is the day it belongs to; the time is 24-hour, at least ${NUDGE_MIN_LEAD_MIN} minutes after`,
     `  ${nudges.clock} and within the next ${NUDGE_HORIZON_HOURS} hours.`,
     `- Quiet hours are ${nudges.quietStart}–${nudges.quietEnd}. A notification timed inside them is dropped, not moved.`,
@@ -328,7 +343,8 @@ function nudgeInstructions(trigger: PassTrigger, nudges: NudgeDirective): string
     '  (a name with a digit in it, like B12, is fine), nothing they would mind being read over',
     '  their shoulder.',
     '- Write it so it still holds if they have already done the thing.',
-    '- NUDGE lines replace everything still pending, so repeat any you want to keep. Write no',
+    '- NUDGE lines replace everything still pending, so repeat any you want to keep (a repeat keeps',
+    '  what it was about unless you name another). Write no',
     '  NUDGE line to leave the pending set as it is, or NUDGE NONE to cancel all of it.',
     '- NUDGE lines are never shown in the thread and may follow SKIP. Write them bare, one per',
     '  line, with no heading, list or code block. Do not mention them in your note: the app lists them.',
@@ -688,7 +704,9 @@ export async function runCoachPass(
     // removed by the same rule, and each leaves a lead of its own.
     const planned = parsePlanReply(result.text);
     const passLines = parsePassLines(planned.text);
-    const reply = parseNudgeReply(passLines.text);
+    // ABOUT tags resolve against the tags this pass was shown (Top of Home);
+    // with no block, a tag names nothing and its line is refused.
+    const reply = resolveNudgeAbouts(db, parseNudgeReply(passLines.text), dayPlan?.tags ?? []);
     const text = reply.text.trim();
     // A SKIP means silence, however the model punctuates it and whatever it
     // wrote above it — see isPassSkip for the rule and why it is that rule.
@@ -703,9 +721,7 @@ export async function runCoachPass(
     // The text before the first PLAN line is read the same way, its own
     // PROPOSE/BRIEF and NUDGE lines out first.
     const planLead =
-      planned.lead === null
-        ? ''
-        : parseNudgeReply(parsePassLines(planned.lead).text).text.trim();
+      planned.lead === null ? '' : parseNudgeReply(parsePassLines(planned.lead).text).text.trim();
     const skipped =
       isPassSkip(text) ||
       (lead.length > 0 && isPassSkip(lead)) ||
@@ -730,18 +746,22 @@ export async function runCoachPass(
           ]).kept
         : [];
     // ===== end Weekly review
+    // Plain voice (round 4, C8): the note is shown on Home and kept in the
+    // thread, so it is filtered before either sees it.
     return {
-      message: skipped ? null : text,
+      message: skipped ? null : plainVoice(text),
       status: skipped ? 'silent' : 'spoke',
       toolCalls: result.toolCalls,
       nudges: nudges ? reply : EMPTY_NUDGE_REPLY,
       findingsShown: findings.shown,
       proposals,
-      brief: vetted.length > 0 ? vetted : null,
+      brief: vetted.length > 0 ? vetted.map(plainLine) : null,
       plan: dayPlan
         ? resolvePlan(planned, { now, today: dayPlan.today, dayStartsAt, tags: dayPlan.tags })
         : null,
-      ...(options.weekly ? { weeklyRead: weeklyRead.length > 0 ? weeklyRead : null } : {}),
+      ...(options.weekly
+        ? { weeklyRead: weeklyRead.length > 0 ? weeklyRead.map(plainLine) : null }
+        : {}),
     };
   } catch {
     // Offline, no network, a bad key, a refusal — the user never sees this. But

@@ -26,6 +26,7 @@
  * every rule here.
  */
 import { logicalDayUtcRange } from '@/lib/db/date';
+import { plainLine } from '@/lib/ai/plain-voice';
 import { stripScaffolding } from '@/lib/notifications/nudge-plan';
 import { fireInstant } from '@/lib/notifications/protocol-reminders';
 
@@ -93,7 +94,8 @@ function cleanField(raw: string | undefined): string {
     .trim();
   const quoted = /^["“'‘](.*)["”'’]$/.exec(text);
   if (quoted) text = quoted[1]!.trim();
-  return text;
+  // Plain voice (round 4, C8): a title or reason is shown on Home as written.
+  return text.length > 0 ? plainLine(text) : text;
 }
 
 function parseLine(line: string): ProposedPlanLine | 'none' | null {
