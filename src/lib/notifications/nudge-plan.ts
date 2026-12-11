@@ -182,8 +182,10 @@ export function isNudgeAboutKind(value: string): value is NudgeAboutKind {
 /** A tag the pass was shown (src/lib/home/day-facts.ts `FactTag`), as much as an ABOUT needs. */
 export type AboutTag = {
   tag: string;
-  kind: 'row' | 'routine' | 'reminder' | 'experiment';
+  kind: 'row' | 'routine' | 'reminder' | 'experiment' | 'rotation';
   id: string;
+  /** A rotation's protocol item (day-facts `rotation` tags carry it). */
+  itemId?: string;
 };
 
 /**
@@ -213,6 +215,9 @@ export function resolveAboutTag(
       return `routine:${tag.id}`;
     case 'reminder':
       return `reminder:${tag.id}`;
+    case 'rotation':
+      // Today's rotation row settles like any protocol row: through its item.
+      return tag.itemId ? `item:${tag.itemId}` : null;
     default:
       return null;
   }
