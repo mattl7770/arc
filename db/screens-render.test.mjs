@@ -662,9 +662,18 @@ const db = getDb();
   expect('home (never touched)', firstHome, [
     // The build fact, and the one thing a reader needs to know about it.
     'rides the next app build. Readings already in Apple Health will land then.',
-    // SPARSE: what to log, and the gate as the number the detectors need.
-    'Start with today: weight, what you eat, and any training. Trends need about ten days.',
   ]);
+  // SPARSE: what to log, and the gate as the number the detectors need. Home
+  // no longer prints the rule-made brief (round 4, C5); the Coach still reads
+  // it, so the line is pinned where it is built.
+  {
+    const { generateDailyBrief } = await import('../src/lib/ai/insights.ts');
+    generateDailyBrief(getDb()).includes(
+      'Start with today: weight, what you eat, and any training. Trends need about ten days.'
+    )
+      ? ok('the day-one brief (read by the Coach) names what to log and the ten-day gate')
+      : bad('day-one brief', generateDailyBrief(getDb()));
+  }
   refute('home (never touched)', firstHome, [
     'is safe there and will land here once it does',
     'a few days of anything at all',
@@ -10987,6 +10996,20 @@ console.log('\n50. The usage level (2026-10-21) — Lean / Standard / Generous a
 
   uninstall();
   db.run("UPDATE users SET preferences = json_remove(preferences, '$.usagePolicy')");
+}
+
+console.log('\n51. Round 4 — the Journal (C9), Data’s new row');
+{
+  const { default: JournalScreen } = await import('../app/journal.tsx');
+  const J = await import('../src/lib/db/repositories/journal.ts');
+  const empty = render('journal (empty)', JournalScreen);
+  expect('journal (empty)', empty, ['Journal', 'Write about today', 'No entries yet.', 'Save the entry']);
+  const id = J.writeJournalEntry(db, todayISODate(), 'Long walk, felt clear.');
+  const one = render('journal (one entry)', JournalScreen);
+  expect('journal (one entry)', one, ['Long walk, felt clear.', '1 entry']);
+  refute('journal (one entry)', one, ['No entries yet.', 'signal-']);
+  expect('data tab (journal row)', render('data tab (journal row)', DataScreen), ['Journal']);
+  db.run('DELETE FROM log_entries WHERE id = ?', [id]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
