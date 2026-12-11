@@ -46,15 +46,36 @@ import {
   validateContent,
 } from '../src/lib/protocols/content.ts';
 import {
+  addSession,
   blankItem,
   buildContent,
+  linkWorkout,
   moveToPhase,
   parseDays,
+  removeSession,
   seedPhases,
 } from '../src/lib/protocols/edit-form.ts';
 import { fieldPatch, rebaseContent } from '../src/lib/protocols/rebase.ts';
 import { diffContent, diffLines } from '../src/lib/protocols/diff.ts';
 import { phaseOn, totalDays } from '../src/lib/protocols/phase.ts';
+import { rotationNext, sessionForRoutine } from '../src/lib/protocols/rotation.ts';
+import { shiftISODate } from '../src/lib/db/date.ts';
+import { createRoutine, deleteRoutine } from '../src/lib/db/repositories/routines.ts';
+import { generateMissionForDay } from '../src/lib/db/repositories/mission-generate.ts';
+import { listMission, setMissionStatus } from '../src/lib/db/repositories/mission.ts';
+import { tickTrainingForWorkout } from '../src/lib/db/repositories/training-tick.ts';
+import { chooseRotationSession, rotationsToday } from '../src/lib/db/repositories/rotations.ts';
+import { readRotationPicks } from '../src/lib/db/repositories/rotation-picks.ts';
+import { parsePlanReply, planInstructions, resolvePlan } from '../src/lib/home/plan-lines.ts';
+import { buildDayFacts, dayFactsLines } from '../src/lib/home/day-facts.ts';
+import {
+  linkedRowHref,
+  pickWhyLine,
+  restLine,
+  sessionChoices,
+} from '../src/lib/home/rotation-view.ts';
+import { routeForNotification } from '../src/lib/notifications/reminders.ts';
+import { toolByName } from '../src/lib/ai/tools/index.ts';
 
 let pass = 0;
 let fail = 0;
@@ -409,7 +430,7 @@ console.log('10. parseProtocolContent is forgiving on read');
     })
   );
   const titles = parsed.phases[0].items.map((i) => i.title);
-  parsed.schema === 2 &&
+  parsed.schema === 3 &&
   parsed.phases.length === 1 &&
   parsed.phases[0].duration_days === null &&
   titles.join('|') === 'Creatine|Walk|Nap|Lights out' &&
@@ -1363,7 +1384,7 @@ console.log('13. listVersions: newest first, item counts, honest nulls');
   // true when the screen gained a diff between adjacent versions — which is
   // the whole payoff of keeping history — so it crosses now, once, already
   // normalised into phases.
-  v1 && v1.content?.schema === 2 && v1.phaseCount === 1
+  v1 && v1.content?.schema === 3 && v1.phaseCount === 1
     ? ok('each row carries its own parsed content, for the diff the screen draws')
     : bad('content missing', JSON.stringify(v1));
 
@@ -1533,6 +1554,481 @@ console.log('14. the time wheel’s write contract — HH:MM in, HH:MM out');
   cleared.remind === false
     ? ok('the clear writes no time, and no time forces the reminder off at storage')
     : bad('clear', JSON.stringify(cleared));
+}
+
+
+// ---------------------------------------------------------------------------
+// Round 4 (C1, C2, P1, P2, P3): the workout link, rotations, today's pick.
+// ---------------------------------------------------------------------------
+console.log('R4.1 content schema 3: the link and the rotation, v1 and v2 still read');
+{
+  const linked = normalizeItem({ id: 'a', title: 'Zone 2', routine_id: 'r-1' });
+  const rotation = normalizeItem({
+    id: 'b',
+    title: 'Lift',
+    routine_id: 'r-9',
+    sessions: [
+      { id: 's1', routine_id: 'r-1', title: ' Push ' },
+      { id: 's1', routine_id: 'r-2', title: 'dupe' },
+      { id: 's2', routine_id: '', title: 'no workout' },
+      { id: 's3', routine_id: 'r-3', title: 'Legs' },
+    ],
+  });
+  const plain = normalizeItem({ id: 'c', title: 'Creatine' });
+  linked.routine_id === 'r-1' &&
+  rotation.routine_id === undefined &&
+  JSON.stringify(rotation.sessions) ===
+    JSON.stringify([
+      { id: 's1', routine_id: 'r-1', title: 'Push' },
+      { id: 's3', routine_id: 'r-3', title: 'Legs' },
+    ]) &&
+  !('routine_id' in plain) &&
+  !('sessions' in plain)
+    ? ok('a link is kept; a rotation keeps its clean sessions and drops a stray link; neither key on a plain item')
+    : bad('normalizeItem schema 3', JSON.stringify({ linked, rotation, plain }));
+
+  const v2 = JSON.stringify({
+    schema: 2,
+    phases: [{ id: 'p', title: null, duration_days: null, items: [{ id: 'i', title: 'X' }] }],
+  });
+  const read = parseProtocolContent(v2);
+  const v3 = JSON.stringify(normalizeContent({ phases: [{ id: 'p', items: [rotation, linked] }] }));
+  const back = parseProtocolContent(v3);
+  read.schema === 3 &&
+  !('routine_id' in read.phases[0].items[0]) &&
+  JSON.stringify(back) === v3 &&
+  parseProtocolContent(JSON.stringify({ items: [{ title: 'Old' }] })).phases[0].items[0].cadence
+    .kind === 'daily'
+    ? ok('a v2 document reads as schema 3 with no link; a v3 document round-trips byte for byte; v1 still normalises')
+    : bad('parse', JSON.stringify({ read, back }));
+
+  const oneSession = normalizeContent({
+    phases: [
+      { id: 'p', items: [{ id: 'i', title: 'Lift', sessions: [{ id: 's', routine_id: 'r', title: 'A' }] }] },
+    ],
+  });
+  validateContent(oneSession)?.includes('one session')
+    ? ok('a rotation of one session is refused with a sentence')
+    : bad('validate one session', String(validateContent(oneSession)));
+}
+
+console.log('R4.2 the rotation order: next in order, a miss waits, a jump loses nothing');
+{
+  const S = [
+    { id: 'push', routine_id: 'r1', title: 'Push' },
+    { id: 'pull', routine_id: 'r2', title: 'Pull' },
+    { id: 'legs', routine_id: 'r3', title: 'Legs' },
+  ];
+  const next = (done) => rotationNext(S, done)?.id;
+  next([]) === 'push' &&
+  next(['push']) === 'pull' &&
+  next(['push', 'pull', 'legs']) === 'push' &&
+  next(['push', 'legs']) === 'pull' &&
+  next(['push', 'gone', 'pull']) === 'legs' &&
+  next(['push', 'pull', 'legs', 'pull']) === 'push'
+    ? ok('push → pull → legs → push; Legs out of order leaves Pull next; unknown ids ignored')
+    : bad('rotationNext');
+  sessionForRoutine(S, 'r3', 'pull') === 'legs' &&
+  sessionForRoutine(S, 'r2', 'pull') === 'pull' &&
+  sessionForRoutine(S, 'r9', 'pull') === null
+    ? ok('a finished workout maps to its session, the row’s own first; a stranger maps to none')
+    : bad('sessionForRoutine');
+}
+
+console.log('R4.3 the generator: linked rows, rotation rows, a missed session waits, the tick advances it');
+{
+  const { db } = freshDb();
+  const routine = (name) => createRoutine(db, { name, notes: null, exercises: [] });
+  const push = routine('Push Day');
+  const pull = routine('Pull Day');
+  const legs = routine('Legs');
+  const zone = routine('Zone 2');
+  const content = normalizeContent({
+    phases: [
+      {
+        id: 'p',
+        items: [
+          {
+            id: 'lift',
+            title: 'Lift',
+            sessions: [
+              { id: 's-push', routine_id: push, title: 'Push Day' },
+              { id: 's-pull', routine_id: pull, title: 'Pull Day' },
+              { id: 's-legs', routine_id: legs, title: 'Legs' },
+            ],
+          },
+          { id: 'z2', title: 'Easy cardio', routine_id: zone },
+        ],
+      },
+    ],
+  });
+  const pid = createProtocolWithVersion(db, { name: 'Strength', type: 'training_block' }, content);
+  const d = (n) => shiftISODate(TODAY, n - 10);
+  const rowOf = (date, itemId) => listMission(db, date).find((m) => m.itemId === itemId);
+
+  generateMissionForDay(db, d(0));
+  const lift0 = rowOf(d(0), 'lift');
+  const z0 = rowOf(d(0), 'z2');
+  lift0?.title === 'Push Day' &&
+  lift0?.routineId === push &&
+  lift0?.rotation?.sessionId === 's-push' &&
+  z0?.routineId === zone &&
+  z0?.rotation === undefined
+    ? ok('day 0: the rotation row reads Push Day and opens it; the linked row carries its workout')
+    : bad('day 0 rows', JSON.stringify({ lift0, z0 }));
+
+  setMissionStatus(db, lift0.id, 'completed', d(0));
+  generateMissionForDay(db, d(1));
+  generateMissionForDay(db, d(2)); // day 1 missed
+  rowOf(d(1), 'lift')?.title === 'Pull Day' && rowOf(d(2), 'lift')?.title === 'Pull Day'
+    ? ok('P3: day 1 is Pull, missed, and day 2 is still Pull — the order waits')
+    : bad('missed waits', `${rowOf(d(1), 'lift')?.title} / ${rowOf(d(2), 'lift')?.title}`);
+
+  // He does Legs on day 2 instead: the rotation row ticks and says Legs.
+  const wid = 'w-legs-1';
+  db.run(`INSERT INTO workouts (id, date, name, kind, routine_id) VALUES (?, ?, 'Legs', 'strength', ?)`, [
+    wid,
+    d(2),
+    legs,
+  ]);
+  const tick = tickTrainingForWorkout(db, wid, d(2));
+  const lift2 = rowOf(d(2), 'lift');
+  tick?.entryId === lift2?.id && lift2?.status === 'completed' && lift2?.title === 'Legs'
+    ? ok('a different session of the rotation ticks its row, and the row reads as what was done')
+    : bad('rotation tick', JSON.stringify({ tick, lift2 }));
+  generateMissionForDay(db, d(3));
+  rowOf(d(3), 'lift')?.title === 'Pull Day'
+    ? ok('after Push and Legs, Pull is next: the jump lost nothing')
+    : bad('after jump', rowOf(d(3), 'lift')?.title);
+
+  // The linked row: only its own workout ticks it.
+  const other = 'w-push-3';
+  db.run(`INSERT INTO workouts (id, date, name, kind, routine_id) VALUES (?, ?, 'Push', 'strength', ?)`, [
+    other,
+    d(3),
+    push,
+  ]);
+  tickTrainingForWorkout(db, other, d(3));
+  const z3 = rowOf(d(3), 'z2');
+  const l3 = rowOf(d(3), 'lift');
+  z3?.status === 'pending' && l3?.status === 'completed' && l3?.title === 'Push Day'
+    ? ok('Push ticks the rotation (one of its sessions), never the row linked to Zone 2')
+    : bad('linked row named', JSON.stringify({ z3, l3 }));
+  const zw = 'w-z2-3';
+  db.run(`INSERT INTO workouts (id, date, name, kind, routine_id) VALUES (?, ?, 'Z2', 'cardio', ?)`, [
+    zw,
+    d(3),
+    zone,
+  ]);
+  tickTrainingForWorkout(db, zw, d(3));
+  rowOf(d(3), 'z2')?.status === 'completed'
+    ? ok('Zone 2 ticks the row linked to it')
+    : bad('linked tick', JSON.stringify(rowOf(d(3), 'z2')));
+
+  // Un-ticking takes the done session back off the row.
+  setMissionStatus(db, rowOf(d(2), 'lift').id, 'pending', d(2));
+  const raw2 = db.get(`SELECT value FROM log_entries WHERE id = ?`, [rowOf(d(2), 'lift').id]);
+  !JSON.parse(raw2.value).done_session && rowOf(d(2), 'lift').title === 'Pull Day'
+    ? ok('un-ticking removes done_session, so the row reads its own session again')
+    : bad('untick', raw2.value);
+
+  // A deleted workout is no link.
+  deleteRoutine(db, zone);
+  generateMissionForDay(db, d(4));
+  rowOf(d(4), 'z2')?.routineId === undefined
+    ? ok('a link to a deleted workout is not stamped: the row falls back to the title rule')
+    : bad('deleted link', JSON.stringify(rowOf(d(4), 'z2')));
+}
+
+console.log('R4.4 today’s pick: the Coach without a card, his tap, a rest day, the refusals');
+{
+  const { db } = freshDb();
+  const routine = (name) => createRoutine(db, { name, notes: null, exercises: [] });
+  const a = routine('Upper');
+  const b = routine('Lower');
+  const content = normalizeContent({
+    phases: [
+      {
+        id: 'p',
+        items: [
+          {
+            id: 'lift',
+            title: 'Lift',
+            sessions: [
+              { id: 'up', routine_id: a, title: 'Upper' },
+              { id: 'lo', routine_id: b, title: 'Lower' },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const pid = createProtocolWithVersion(db, { name: 'Split', type: 'training_block' }, content);
+  const day = shiftISODate(TODAY, -2);
+  generateMissionForDay(db, day);
+  const lift = () => listMission(db, day).find((m) => m.itemId === 'lift');
+
+  const r1 = chooseRotationSession(db, day, pid, 'lift', 'lo', 'coach', 'Upper was heavy two days running.');
+  r1.ok && lift()?.title === 'Lower' && lift()?.rotation?.pickBy === 'coach' &&
+  pickWhyLine(lift()) === 'Upper was heavy two days running.'
+    ? ok('the Coach picks Lower with one line of why; the row shows both, no card involved')
+    : bad('coach pick', JSON.stringify({ r1, row: lift() }));
+
+  const protocolBefore = getCurrentVersion(db, pid).version_number;
+  const r2 = chooseRotationSession(db, day, pid, 'lift', null, 'owner');
+  const rest = rotationsToday(db, day).find((r) => r.itemId === 'lift');
+  r2.ok && lift() === undefined && rest?.resting === true &&
+  restLine(rest).title === 'Rest day · Lift' &&
+  getCurrentVersion(db, pid).version_number === protocolBefore
+    ? ok('his rest day takes the row off today, leaves an uncounted line, and never touches the protocol')
+    : bad('rest', JSON.stringify({ r2, rest }));
+
+  const r3 = chooseRotationSession(db, day, pid, 'lift', 'up', 'coach', 'x');
+  !r3.ok && r3.reason === 'owner'
+    ? ok('a later Coach pick does not overrule his')
+    : bad('owner stands', JSON.stringify(r3));
+
+  chooseRotationSession(db, day, pid, 'lift', 'up', 'owner');
+  setMissionStatus(db, lift().id, 'completed', day);
+  const r4 = chooseRotationSession(db, day, pid, 'lift', 'lo', 'owner');
+  const r5 = chooseRotationSession(db, day, pid, 'lift', 'nope', 'owner');
+  !r4.ok && r4.reason === 'settled' && lift()?.title === 'Upper'
+    ? ok('a ticked row is not re-labelled')
+    : bad('settled', JSON.stringify(r4));
+  !r5.ok
+    ? ok('a session not in the rotation is refused')
+    : bad('unknown session', JSON.stringify(r5));
+  readRotationPicks(db, shiftISODate(day, 1)).size === 0
+    ? ok('a pick belongs to its day: the next day reads none')
+    : bad('pick day');
+
+  const choices = sessionChoices({
+    sessions: [
+      { id: 'up', title: 'Upper' },
+      { id: 'lo', title: 'Lower' },
+    ],
+    next: { id: 'lo' },
+    row: { sessionId: 'up' },
+    resting: false,
+  });
+  choices.map((c) => c.label).join('|') === 'Upper|Lower (next in order)|Rest day' &&
+  choices[0].current && !choices[2].current
+    ? ok('the chooser lists every session in order, the order’s next marked, then a rest day')
+    : bad('choices', JSON.stringify(choices));
+}
+
+console.log('R4.5 the pass: PLAN PICK parsed, validated, and kept out of the plan’s items');
+{
+  const tags = [
+    { tag: 'm1', kind: 'row', id: 'row-1', title: 'Creatine' },
+    {
+      tag: 't1',
+      kind: 'rotation',
+      id: 'p:lift',
+      title: 'Lift',
+      protocolId: 'p',
+      itemId: 'lift',
+      sessions: ['up', 'lo'],
+    },
+  ];
+  const reply = parsePlanReply(
+    [
+      'A quiet day.',
+      'PLAN PICK t1 2 | Upper was heavy two days running.',
+      'PLAN PICK m1 1 | wrong kind',
+      'PLAN PICK t1 9 | no such session',
+      'PLAN PICK t1 REST',
+    ].join('\n')
+  );
+  const resolved = resolvePlan(reply, {
+    now: new Date(),
+    today: TODAY,
+    dayStartsAt: '04:00',
+    tags,
+  });
+  reply.text === 'A quiet day.' &&
+  resolved.decision === 'keep' &&
+  resolved.items.length === 0 &&
+  JSON.stringify(resolved.picks) ===
+    JSON.stringify([
+      { protocolId: 'p', itemId: 'lift', session: 'lo', reason: 'Upper was heavy two days running.' },
+    ]) &&
+  resolved.refused.map((r) => r.reason).join(',') === 'wrong-tag,unknown-session,duplicate'
+    ? ok('PICK lines leave the thread, resolve to ids, keep the plan, and refuse a wrong tag, a bad number, a second pick')
+    : bad('pick resolve', JSON.stringify({ text: reply.text, resolved }));
+
+  const withRotation = planInstructions({
+    clock: '07:00',
+    today: TODAY,
+    facts: [],
+    summary: '',
+    current: [],
+    tags,
+  }).join('\n');
+  const without = planInstructions({
+    clock: '07:00',
+    today: TODAY,
+    facts: [],
+    summary: '',
+    current: [],
+    tags: [tags[0]],
+  }).join('\n');
+  withRotation.includes('PLAN PICK <t-tag>') && !without.includes('PICK')
+    ? ok('the PICK instruction rides only a pass that has a rotation on the day')
+    : bad('pick instructions');
+
+  const facts = buildDayFacts({
+    now: new Date(),
+    today: TODAY,
+    dayStartsAt: '04:00',
+    mission: [],
+    snoozed: new Set(),
+    weighIns: [],
+    meals: [],
+    pendingEstimates: 0,
+    sleepEnd: null,
+    water: { ml: 0, entries: 0 },
+    workoutsToday: [],
+    liveSession: null,
+    routines: [],
+    reminders: [],
+    appointments: [],
+    screenings: [],
+    experiments: [],
+    rotations: [
+      {
+        protocolId: 'p',
+        itemId: 'lift',
+        title: 'Lift',
+        protocolName: 'Split',
+        sessions: [
+          { id: 'up', title: 'Upper' },
+          { id: 'lo', title: 'Lower' },
+        ],
+        perWeek: 3,
+        doneThisWeek: 1,
+        nextId: 'lo',
+        row: { sessionId: 'lo', status: 'pending' },
+        pick: null,
+      },
+    ],
+  });
+  const line = dayFactsLines(facts).find((l) => l.startsWith('Rotation t1'));
+  facts.tags.some((t) => t.kind === 'rotation' && t.tag === 't1') &&
+  line ===
+    'Rotation t1 "Lift" (Split), 1 of 3 this week: 1 "Upper" · 2 "Lower". Next in order: 2 "Lower". Today: 2 "Lower", pending (the order).'
+    ? ok('the facts state the rotation, numbered, without saying what to do')
+    : bad('facts line', String(line));
+}
+
+console.log('R4.6 Home and the tap: linked rows open the logger, reminders carry the workout');
+{
+  linkedRowHref({ routineId: 'r1', status: 'pending' }, false)?.params?.routineId === 'r1' &&
+  linkedRowHref({ routineId: 'r1', status: 'pending' }, true)?.params?.resume === '1' &&
+  linkedRowHref({ routineId: 'r1', status: 'completed' }, false) === null &&
+  linkedRowHref({ status: 'pending' }, false) === null
+    ? ok('an open linked row opens its workout (or the live session); a done row and an unlinked row stay the toggle')
+    : bad('linkedRowHref');
+  const linked = routeForNotification({ protocolItem: 'p:i', routineId: 'r1' });
+  const plainRoute = routeForNotification({ protocolItem: 'p:i' });
+  linked?.kind === 'mission' && linked.routineId === 'r1' && plainRoute?.routineId === undefined
+    ? ok('a protocol reminder linked to a workout routes to it; an unlinked one still lands on Home')
+    : bad('route', JSON.stringify({ linked, plainRoute }));
+  pickWhyLine({ rotation: { sessionId: 's', pickBy: 'owner' }, status: 'pending' }) === null
+    ? ok('his own pick carries no why line')
+    : bad('owner why');
+}
+
+console.log('R4.7 the editor: seeded byte for byte; a link becomes a rotation and back');
+{
+  let k = 0;
+  const nk = () => ++k;
+  const stored = normalizeContent({
+    phases: [
+      {
+        id: 'p',
+        items: [
+          { id: 'i', title: 'Lift', sessions: [
+            { id: 's1', routine_id: 'r1', title: 'A' },
+            { id: 's2', routine_id: 'r2', title: 'B' },
+          ] },
+          { id: 'j', title: 'Run', routine_id: 'r3' },
+        ],
+      },
+    ],
+  });
+  JSON.stringify(buildContent(seedPhases(stored, nk))) === JSON.stringify(stored)
+    ? ok('an untouched form builds the stored schema-3 document byte for byte')
+    : bad('seed round trip');
+  const item = { ...blankItem(1, 'x'), title: 'Lift', routineId: 'r1' };
+  let n = 0;
+  const mint = () => `m${++n}`;
+  const names = { r1: 'A', r2: 'B' };
+  const grown = { ...item, ...addSession(item, { id: 'r2', name: 'B' }, mint, (id) => names[id] ?? null) };
+  const shrunk = { ...grown, ...removeSession(grown, grown.sessions[1].id) };
+  grown.routineId === null &&
+  grown.sessions.map((s) => s.routine_id).join(',') === 'r1,r2' &&
+  shrunk.sessions.length === 0 &&
+  shrunk.routineId === 'r1' &&
+  linkWorkout(null).routineId === null
+    ? ok('adding a session to a linked item keeps that workout as session 1; removing down to one links it again')
+    : bad('add/remove session', JSON.stringify({ grown, shrunk }));
+  const before = stored;
+  const after = normalizeContent({
+    phases: [{ id: 'p', items: [stored.phases[0].items[0], { id: 'j', title: 'Run' }] }],
+  });
+  diffLines(diffContent(before, after)).includes('Run: workout a saved workout → none')
+    ? ok('the version diff names a link change')
+    : bad('diff', JSON.stringify(diffLines(diffContent(before, after))));
+}
+
+console.log('R4.8 the Coach: get_protocols prints links by name; update_protocol sets them');
+{
+  const { db } = freshDb();
+  createRoutine(db, { name: 'Upper', notes: null, exercises: [] });
+  createRoutine(db, { name: 'Lower', notes: null, exercises: [] });
+  const run = (name, input = {}) =>
+    JSON.parse(toolByName(name).execute(db, input, { now: new Date() }));
+  run('update_protocol', {
+    name: 'Split',
+    type: 'training_block',
+    phases: [{ items: [{ title: 'Lift', cadence: '3/week', sessions: ['upper', 'Lower'] }] }],
+    change_notes: 'new',
+  });
+  const listed = run('get_protocols').protocols[0].phases[0].items[0];
+  const slug = run('get_protocols').protocols[0].slug;
+  const live1 = parseProtocolContent(getCurrentVersion(db, listProtocols(db)[0].id).content);
+  const ids1 = live1.phases[0].items[0].sessions.map((s) => s.id);
+  JSON.stringify(listed.sessions) === JSON.stringify(['Upper', 'Lower'])
+    ? ok('a rotation is created from saved workout names, case-folded, and read back by name')
+    : bad('get_protocols sessions', JSON.stringify(listed));
+  run('update_protocol', {
+    protocol_slug: slug,
+    phases: [{ items: [{ title: 'Lift', cadence: '3/week', sessions: ['Lower', 'Upper'] }] }],
+    change_notes: 'swap',
+  });
+  const live2 = parseProtocolContent(getCurrentVersion(db, listProtocols(db)[0].id).content);
+  const ids2 = live2.phases[0].items[0].sessions.map((s) => s.id);
+  ids2[0] === ids1[1] && ids2[1] === ids1[0]
+    ? ok('re-ordering keeps each session’s id, so the order’s history survives the edit')
+    : bad('session ids', JSON.stringify({ ids1, ids2 }));
+  const card = toolByName('update_protocol').confirmSummary(
+    { protocol_slug: slug, phases: [{ items: [{ title: 'Lift' }] }], change_notes: 'trim' },
+    db,
+    { now: new Date() }
+  );
+  card.includes('workout link cleared on "Lift"')
+    ? ok('a link dropped by omission is named on the card')
+    : bad('card', card);
+  throws(() =>
+    toolByName('update_protocol').confirmSummary(
+      { protocol_slug: slug, phases: [{ items: [{ title: 'Lift', workout: 'Upp' }] }], change_notes: 'x' },
+      db,
+      { now: new Date() }
+    )
+  )
+    ? ok('a name that is not exactly a saved workout is refused, never matched as a substring')
+    : bad('substring refused');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
