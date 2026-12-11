@@ -10491,6 +10491,35 @@ console.log('\n47. 2026-10-21 — Settings › Garmin, its row, the HRV cell, th
   const cellOff = cellOf('metrics (no Garmin link)', { link: 'off', running: false, lastSyncedAt: null });
   refute('metrics (no Garmin link)', cellOff, ['Garmin']);
 
+  // Round 4 K3: a READING is a button that syncs its sources.
+  const readings = [
+    { id: 'hrv', label: 'HRV', value: '48', detail: 'ms', level: 'unknown' },
+    { id: 'steps', label: 'Steps', value: '4,210', detail: 'today', level: 'unknown' },
+  ];
+  const live = (over) => ({ ...facts({ link: 'connected', running: false, lastSyncedAt: null }), link: 'connected', available: true, ...over });
+  const tappable = render('metrics (readings, K3)', MetricsGrid, {}, {
+    metrics: readings, context: live({}), onSync: () => {}, onOpenSettings: () => {}, onSyncMetric: () => {},
+  });
+  expect('metrics (readings, K3)', tappable, [
+    'aria-label="HRV, 48. ms. Tap to sync Apple Health and Garmin."',
+    'aria-label="Steps, 4,210. today. Tap to sync Apple Health."',
+    '>4,210<',
+  ]);
+  const syncingReading = render('metrics (reading, syncing)', MetricsGrid, {}, {
+    metrics: readings, context: live({ running: true }), onSync: () => {}, onOpenSettings: () => {}, onSyncMetric: () => {},
+  });
+  expect('metrics (reading, syncing)', syncingReading, ['>48<', '>syncing<']);
+  refute('metrics (reading, syncing)', syncingReading, ['>today<']);
+  const inert = render('metrics (readings, nothing to sync)', MetricsGrid, {}, {
+    metrics: readings, context: facts({ link: 'off', running: false, lastSyncedAt: null }), onSync: () => {}, onOpenSettings: () => {}, onSyncMetric: () => {},
+  });
+  refute('metrics (readings, nothing to sync)', inert, ['Tap to sync']);
+  const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
+  /<RefreshControl[\s\S]*refreshing=\{syncAll\.refreshing\}[\s\S]*onRefresh=\{syncAll\.onRefresh\}/.test(home) &&
+  home.includes('useSyncEverything()')
+    ? ok('Home pulls to refresh through useSyncEverything (every source, unthrottled)')
+    : bad('Home pull-to-refresh wiring');
+
   // Leave the suite as it found it.
   garminKeyStore.clearKey();
   deleteSyncStateValue(db, GARMIN_SYNC_KEY);

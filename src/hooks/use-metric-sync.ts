@@ -24,10 +24,14 @@ import {
   SYNC_WINDOW_DAYS,
 } from '@/lib/health/sync';
 import {
+  allSyncSources,
   blankSyncFailedAt,
+  metricSyncSources,
   subscribeBlankSyncFailure,
   syncFromBlank,
+  syncSources,
   type MetricSyncContext,
+  type SourceSyncDeps,
 } from '@/lib/home/metric-sync';
 
 import { healthLink } from './use-readiness';
@@ -65,7 +69,18 @@ function read(): MetricSyncContext {
   };
 }
 
+/** The device passes a tap or a pull runs: no throttle on either. */
+const DEVICE_SOURCES: SourceSyncDeps = {
+  health: (db) => syncFromBlank(db),
+  garmin: (db) => syncGarminNow(db),
+};
+
 export type MetricSyncControl = {
+  /**
+   * Sync this metric's sources now (round 4 K3): Apple Health, and Garmin
+   * where it supplies the metric. Never throws.
+   */
+  syncMetric: (metricId: string) => void;
   context: MetricSyncContext;
   /** Ask for a pass that reads from now. Never throws. */
   sync: () => void;
@@ -120,5 +135,34 @@ export function useMetricSync(): MetricSyncControl {
     router.push('/settings-health');
   }, [router]);
 
-  return { context, sync, openSettings, syncGarmin, openGarminSettings };
+  const syncMetric = useCallback(
+    (metricId: string) => {
+      const db = getDb();
+      // Read fresh: the link or the switch may have moved since the render.
+      void syncSources(db, metricSyncSources(metricId, read()), DEVICE_SOURCES).then(reload);
+    },
+    [reload]
+  );
+
+  return { context, sync, openSettings, syncGarmin, openGarminSettings, syncMetric };
+}
+
+/**
+ * Home's pull-to-refresh (round 4 K3): every source that can run, now, without
+ * the throttle. `refreshing` holds while the passes run, so the spinner shows
+ * the real work rather than a fixed delay.
+ */
+export function useSyncEverything(): { refreshing: boolean; onRefresh: () => void } {
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    let sources: ReturnType<typeof allSyncSources> = [];
+    try {
+      sources = allSyncSources(read());
+    } catch {
+      // Nothing readable: nothing to run.
+    }
+    void syncSources(getDb(), sources, DEVICE_SOURCES).finally(() => setRefreshing(false));
+  }, []);
+  return { refreshing, onRefresh };
 }

@@ -8,9 +8,12 @@ import { useMetricSync } from '@/hooks/use-metric-sync';
 import {
   metricCellPress,
   metricSyncCell,
+  metricSyncSources,
   NO_READING,
+  sourcesRunning,
   type MetricSyncCell,
   type MetricSyncContext,
+  type SyncSource,
 } from '@/lib/home/metric-sync';
 import type { Metric, SignalLevel } from '@/types/home';
 
@@ -109,6 +112,16 @@ import { signalConditionLabel, signalConditionSpoken, signalTextClass } from './
  * The whole cell is the tap target — it clears 44pt without padding — and
  * speaks as one button: "HRV, no reading today, none as of 07:02. Sync Apple
  * Health."
+ *
+ * ## A reading is one tap from a sync too (round 4 K3, 2026-12-11)
+ *
+ * Owner: *tap any metric cell to sync its source at once.* A cell with a
+ * reading is a button when it has a source that can run (metric-sync.ts
+ * `metricSyncSources`: Apple Health, and Garmin for HRV, sleep and resting HR
+ * when linked). It looks the same; while its pass runs the detail line reads
+ * "syncing" and the reading stays where it is, so nothing in the grid moves.
+ * The blank cells' offers run the same sources. Pull-to-refresh on Home
+ * (app/(tabs)/index.tsx) syncs everything.
  */
 
 /** Absent or `unknown` means ungraded: no word, no hue. */
@@ -151,12 +164,24 @@ function CellLabel({ label, level }: { label: string; level: SignalLevel | null 
   );
 }
 
-/** A reading, or the plain blank. */
-function ReadingCell({ metric }: { metric: Metric }) {
-  const level = gradedLevel(metric);
+const SOURCE_WORDS: Record<SyncSource, string> = { health: 'Apple Health', garmin: 'Garmin' };
 
-  return (
-    <View accessible accessibilityRole="text" accessibilityLabel={metricSpoken(metric)}>
+/** A reading (a button when it has a source to sync), or the plain blank. */
+function ReadingCell({
+  metric,
+  sources = [],
+  syncing = false,
+  onPress,
+}: {
+  metric: Metric;
+  sources?: readonly SyncSource[];
+  syncing?: boolean;
+  onPress?: () => void;
+}) {
+  const level = gradedLevel(metric);
+  const detail = syncing ? 'syncing' : metric.detail;
+  const body = (
+    <>
       <CellLabel label={metric.label} level={level} />
 
       <Text
@@ -166,9 +191,29 @@ function ReadingCell({ metric }: { metric: Metric }) {
         {metric.value}
       </Text>
 
-      {metric.detail ? (
-        <Text className="mt-0.5 font-mono text-[10px] text-ink-muted">{metric.detail}</Text>
-      ) : null}
+      {detail ? <Text className="mt-0.5 font-mono text-[10px] text-ink-muted">{detail}</Text> : null}
+    </>
+  );
+
+  if (onPress && sources.length > 0) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${metricSpoken(metric)} Tap to sync ${sources
+          .map((s) => SOURCE_WORDS[s])
+          .join(' and ')}.`}
+        accessibilityState={{ busy: syncing }}
+        disabled={syncing}
+        onPress={onPress}
+        className="active:opacity-60">
+        {body}
+      </Pressable>
+    );
+  }
+
+  return (
+    <View accessible accessibilityRole="text" accessibilityLabel={metricSpoken(metric)}>
+      {body}
     </View>
   );
 }
@@ -280,6 +325,7 @@ export function MetricsGrid({
   onOpenSettings,
   onSyncGarmin,
   onOpenGarminSettings,
+  onSyncMetric,
 }: {
   metrics: Metric[];
   context: MetricSyncContext;
@@ -288,13 +334,21 @@ export function MetricsGrid({
   /** HRV with the Garmin link set up (2026-10-21). */
   onSyncGarmin?: () => void;
   onOpenGarminSettings?: () => void;
+  /**
+   * Sync one metric's sources (round 4 K3). When given, every sync a cell
+   * offers (a reading's tap, a blank's offer, HRV's Sync Garmin) runs through
+   * it; without it a reading takes no tap.
+   */
+  onSyncMetric?: (metricId: string) => void;
 }) {
-  const handlers = {
-    settings: onOpenSettings,
-    sync: onSync,
-    garmin_settings: onOpenGarminSettings,
-    garmin_sync: onSyncGarmin,
-  } as const;
+  const handlersFor = (metricId: string) =>
+    ({
+      settings: onOpenSettings,
+      sync: onSyncMetric ? () => onSyncMetric(metricId) : onSync,
+      garmin_settings: onOpenGarminSettings,
+      garmin_sync: onSyncMetric ? () => onSyncMetric(metricId) : onSyncGarmin,
+      refresh: onSyncMetric ? () => onSyncMetric(metricId) : undefined,
+    }) as const;
   return (
     <Block device="grid">
       <SectionLabel label="Metrics" note="Today" />
@@ -315,8 +369,10 @@ export function MetricsGrid({
         <View className="mt-2 flex-row flex-wrap">
           {metrics.map((metric, index) => {
             const cell = metricSyncCell(metric, context);
+            const sources = metricSyncSources(metric.id, context);
             // Where the tap goes is decided in metric-sync.ts and pinned there.
-            const press = metricCellPress(cell);
+            const press = metricCellPress(cell, sources.length > 0 && onSyncMetric !== undefined);
+            const handlers = handlersFor(metric.id);
 
             return (
               <GridCell key={metric.id} index={index} count={metrics.length}>
@@ -327,7 +383,12 @@ export function MetricsGrid({
                     onPress={press === null ? undefined : handlers[press]}
                   />
                 ) : (
-                  <ReadingCell metric={metric} />
+                  <ReadingCell
+                    metric={metric}
+                    sources={sources}
+                    syncing={cell.kind === 'reading' && sourcesRunning(sources, context)}
+                    onPress={press === 'refresh' ? (handlers.refresh ?? undefined) : undefined}
+                  />
                 )}
               </GridCell>
             );
@@ -349,6 +410,7 @@ export function MetricsStrip({ metrics }: { metrics: Metric[] }) {
       onOpenSettings={control.openSettings}
       onSyncGarmin={control.syncGarmin}
       onOpenGarminSettings={control.openGarminSettings}
+      onSyncMetric={control.syncMetric}
     />
   );
 }
