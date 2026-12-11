@@ -22,7 +22,6 @@ import {
   addOnKey,
   addOnNameKey,
   foodFromRepeat,
-  foodKey,
   isBiggestPour,
   type LoggedFood,
   pickRepeatFood,

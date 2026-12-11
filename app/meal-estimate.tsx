@@ -311,32 +311,37 @@ export default function MealEstimateScreen() {
    */
   const handedOver = useRef(false);
   useEffect(() => {
-    if (handedOver.current || !available || start === 'camera') return;
-    if (typeof sharedPhoto === 'string' && sharedPhoto !== '') {
-      handedOver.current = true;
-      void (async () => {
-        const base64 = await readSharedImageBase64(sharedPhoto);
-        if (!base64) {
-          return setPhase({
-            kind: 'error',
-            message: 'Couldn’t read the shared image. Describe the order instead.',
-          });
-        }
-        await run(
-          {
-            kind: 'photo',
-            base64Jpeg: base64,
-            mediaType: 'image/jpeg',
-            description: ORDER_PHOTO_CONTEXT,
-          },
-          { base64Jpeg: base64, width: null, height: null, source: 'library' }
-        );
-      })();
-      return;
-    }
-    if (handoff === '') return;
+    if (handedOver.current || handoff === '' || !available || start === 'camera') return;
     handedOver.current = true;
     void run({ kind: 'text', description: handoff });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * A shared order SCREENSHOT (round 4, L9, app/share-choose.tsx): read off
+   * disk, then estimated once as a photo with the order context. The state
+   * is set in the read's callback, never in the effect body.
+   */
+  useEffect(() => {
+    if (handedOver.current || !available || typeof sharedPhoto !== 'string') return;
+    if (sharedPhoto === '') return;
+    handedOver.current = true;
+    void readSharedImageBase64(sharedPhoto).then((base64) =>
+      base64
+        ? run(
+            {
+              kind: 'photo',
+              base64Jpeg: base64,
+              mediaType: 'image/jpeg',
+              description: ORDER_PHOTO_CONTEXT,
+            },
+            { base64Jpeg: base64, width: null, height: null, source: 'library' }
+          )
+        : setPhase({
+            kind: 'error',
+            message: 'Couldn’t read the shared image. Describe the order instead.',
+          })
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

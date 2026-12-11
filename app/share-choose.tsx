@@ -40,9 +40,15 @@ export default function ShareChooseScreen() {
     if (taken.kind === 'photo') {
       router.replace({ pathname: '/meal-estimate', params: { sharedPhoto: taken.uri } });
     } else if (taken.kind === 'text') {
-      router.replace({ pathname: '/meal-estimate', params: { describe: orderDescription(taken.text) } });
+      router.replace({
+        pathname: '/meal-estimate',
+        params: { describe: orderDescription(taken.text) },
+      });
     } else if (taken.kind === 'url') {
-      router.replace({ pathname: '/meal-estimate', params: { describe: orderDescription(taken.url) } });
+      router.replace({
+        pathname: '/meal-estimate',
+        params: { describe: orderDescription(taken.url) },
+      });
     }
   };
   const toRecipe = () => router.replace('/recipe-import');

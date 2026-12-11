@@ -429,10 +429,27 @@ const ADD_DOORS: {
   to: 'revise' | 'scan' | 'search';
   mode?: 'photo' | 'describe';
 }[] = [
-  { label: 'Photo', spoken: 'Add a photo; the whole meal is reassessed', icon: 'camera-outline', to: 'revise', mode: 'photo' },
-  { label: 'Describe', spoken: 'Describe what else was eaten; the whole meal is reassessed', icon: 'create-outline', to: 'revise', mode: 'describe' },
+  {
+    label: 'Photo',
+    spoken: 'Add a photo; the whole meal is reassessed',
+    icon: 'camera-outline',
+    to: 'revise',
+    mode: 'photo',
+  },
+  {
+    label: 'Describe',
+    spoken: 'Describe what else was eaten; the whole meal is reassessed',
+    icon: 'create-outline',
+    to: 'revise',
+    mode: 'describe',
+  },
   { label: 'Scan', spoken: 'Scan a barcode into this meal', icon: 'barcode-outline', to: 'scan' },
-  { label: 'Search', spoken: 'Search for a food to add to this meal', icon: 'search-outline', to: 'search' },
+  {
+    label: 'Search',
+    spoken: 'Search for a food to add to this meal',
+    icon: 'search-outline',
+    to: 'search',
+  },
 ];
 
 /** One ruled row of an action plate. */

@@ -24,9 +24,27 @@ export type NameableItem = { name: string; kcal: number | null };
 
 /** Capitalised words that stay capitalised mid-name: "Greek yogurt", "Caesar salad". */
 const PROPER_LEADS = new Set([
-  'american', 'cajun', 'caesar', 'california', 'chinese', 'dijon', 'english', 'french', 'greek',
-  'indian', 'italian', 'japanese', 'korean', 'lebanese', 'mexican', 'persian', 'spanish', 'swiss',
-  'thai', 'turkish', 'vietnamese',
+  'american',
+  'cajun',
+  'caesar',
+  'california',
+  'chinese',
+  'dijon',
+  'english',
+  'french',
+  'greek',
+  'indian',
+  'italian',
+  'japanese',
+  'korean',
+  'lebanese',
+  'mexican',
+  'persian',
+  'spanish',
+  'swiss',
+  'thai',
+  'turkish',
+  'vietnamese',
 ]);
 
 /** "Fries" → "fries" when it reads as an ordinary word; "BBQ wings" and
@@ -50,7 +68,10 @@ export function mealNameFromItems(items: readonly NameableItem[]): string | null
   const seen = new Set<string>();
   const named = items
     .map((item, index) => ({
-      name: item.name.replace(/ \(as logged\)$/, '').replace(/\s+/g, ' ').trim(),
+      name: item.name
+        .replace(/ \(as logged\)$/, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
       kcal: item.kcal,
       index,
     }))
@@ -60,10 +81,7 @@ export function mealNameFromItems(items: readonly NameableItem[]): string | null
       seen.add(key);
       return true;
     })
-    .sort(
-      (a, b) =>
-        (b.kcal ?? -1) - (a.kcal ?? -1) || a.index - b.index
-    )
+    .sort((a, b) => (b.kcal ?? -1) - (a.kcal ?? -1) || a.index - b.index)
     .map((item) => item.name);
   if (named.length === 0) return null;
   const lead = upperLead(named[0]!);

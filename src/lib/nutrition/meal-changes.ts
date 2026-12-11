@@ -39,7 +39,9 @@ export function mealChanges(
     }
     const moved =
       (match.kcal === null) !== (item.kcal === null) ||
-      (match.kcal !== null && item.kcal !== null && Math.abs(match.kcal - item.kcal) >= CHANGE_KCAL_MIN);
+      (match.kcal !== null &&
+        item.kcal !== null &&
+        Math.abs(match.kcal - item.kcal) >= CHANGE_KCAL_MIN);
     if (moved) out.push({ kind: 'changed', name: item.name, from: match.kcal, to: item.kcal });
   }
   for (const rest of left.values()) {
@@ -48,7 +50,8 @@ export function mealChanges(
   return out;
 }
 
-const kcalText = (kcal: number | null) => (kcal === null ? 'no energy recorded' : `${Math.round(kcal)} kcal`);
+const kcalText = (kcal: number | null) =>
+  kcal === null ? 'no energy recorded' : `${Math.round(kcal)} kcal`;
 
 /** One change as a line: "Added Fries, 380 kcal" · "Removed Bun" · "Burger 600 → 650 kcal". */
 export function changeLine(change: MealChange): string {
