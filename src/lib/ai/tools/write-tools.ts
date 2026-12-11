@@ -129,7 +129,12 @@ import {
   parseProtocolContent,
   validateContent,
 } from '@/lib/protocols/content';
-import type { Cadence, ProtocolContent } from '@/lib/protocols/types';
+import type {
+  Cadence,
+  ProtocolContent,
+  ProtocolItem,
+  RotationSession,
+} from '@/lib/protocols/types';
 
 import {
   asRecord,
@@ -1312,6 +1317,28 @@ function parseProtocolContentInput(
   const remindById = new Map<string, boolean>();
   for (const item of allItems(live)) remindById.set(item.id, item.remind);
 
+  // Round 4 (C1/P1): `workout` and `sessions` name SAVED WORKOUTS by name, the
+  // way get_protocols prints them — exact after trim and case-fold, never a
+  // substring (the Labs rule). A session keeps its id when the item it is in
+  // already had a session on that workout, so the rotation's order survives
+  // an edit that re-sends it.
+  const routineByName = new Map<string, string>();
+  for (const r of db.all<{ id: string; name: string }>('SELECT id, name FROM routines')) {
+    const key = r.name.trim().toLowerCase();
+    if (key !== '' && !routineByName.has(key)) routineByName.set(key, r.id);
+  }
+  const routineNamed = (name: string, path: string): { id: string; name: string } => {
+    const id = routineByName.get(name.trim().toLowerCase());
+    if (!id) {
+      throw new Error(
+        `${path} "${name}" is not a saved workout. Use a saved workout's exact name (get_routines).`
+      );
+    }
+    return { id, name: name.trim() };
+  };
+  const sessionsById = new Map<string, RotationSession[]>();
+  for (const item of allItems(live)) sessionsById.set(item.id, item.sessions ?? []);
+
   const content = normalizeContent({
     phases: raw.map((entry, p) => {
       const phase = asRecord(entry);
@@ -1332,14 +1359,31 @@ function parseProtocolContentInput(
             throw new Error(`phases[${p}].items[${i}].title must be a non-empty string.`);
           }
           const id = idFor(item['title']);
+          const path = `phases[${p}].items[${i}]`;
+          const workout = optString(item, 'workout');
+          const named = Array.isArray(item['sessions']) ? (item['sessions'] as unknown[]) : [];
+          const before = [...(sessionsById.get(id) ?? [])];
+          const sessions = named.map((name, k) => {
+            if (typeof name !== 'string' || name.trim() === '') {
+              throw new Error(`${path}.sessions[${k}] must be a saved workout's name.`);
+            }
+            const routine = routineNamed(name, `${path}.sessions[${k}]`);
+            const at = before.findIndex((s) => s.routine_id === routine.id);
+            const kept = at === -1 ? undefined : before.splice(at, 1)[0];
+            return { id: kept?.id ?? newId(db), routine_id: routine.id, title: routine.name };
+          });
           return {
             id,
             title: item['title'],
             scheduled_time: optTime(item, 'scheduled_time') ?? null,
             dose: optString(item, 'dose') ?? null,
             notes: optString(item, 'notes') ?? null,
-            cadence: parseCadence(optString(item, 'cadence'), `phases[${p}].items[${i}]`),
+            cadence: parseCadence(optString(item, 'cadence'), path),
             remind: remindById.get(id) ?? false,
+            ...(workout !== undefined && sessions.length === 0
+              ? { routine_id: routineNamed(workout, `${path}.workout`).id }
+              : {}),
+            ...(sessions.length > 0 ? { sessions } : {}),
           };
         }),
       };
@@ -1455,6 +1499,28 @@ const nameList = (titles: string[]): string =>
  * same item; an item the call ADDS has no previous note and is not a change.
  * An item the call drops is covered by the "(was N)" count.
  */
+function linkChangePhrase(live: ProtocolContent, next: ProtocolContent): string {
+  // Round 4: a link or rotation dropped by omission is the complete-set rule
+  // biting, so the card names it like a cleared why-line.
+  const linked = (item: ProtocolItem) =>
+    item.sessions && item.sessions.length > 0
+      ? item.sessions.map((x) => x.routine_id).join(',')
+      : (item.routine_id ?? '');
+  const before = new Map(allItems(live).map((item) => [item.id, linked(item)]));
+  const cleared: string[] = [];
+  const changed: string[] = [];
+  for (const item of allItems(next)) {
+    const was = before.get(item.id);
+    const now = linked(item);
+    if (was === undefined ? now === '' : was === now) continue;
+    (now === '' ? cleared : changed).push(item.title);
+  }
+  const parts: string[] = [];
+  if (cleared.length > 0) parts.push(`workout link cleared on ${nameList(cleared)}`);
+  if (changed.length > 0) parts.push(`workout link set on ${nameList(changed)}`);
+  return parts.length === 0 ? '' : ` · ${parts.join('; ')}`;
+}
+
 function noteChangePhrase(live: ProtocolContent, next: ProtocolContent): string {
   const before = new Map(allItems(live).map((item) => [item.id, item.notes ?? '']));
   const cleared: string[] = [];
@@ -1514,6 +1580,12 @@ const updateProtocolTool: CoachTool = {
                     description:
                       'daily (default) | mon,wed,fri | every 3 days | 3/week (any 3 days).',
                   },
+                  workout: { type: 'string', description: 'Saved workout name; its row opens it.' },
+                  sessions: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description: 'A rotation: saved workout names in order (2+).',
+                  },
                 },
                 required: ['title'],
                 additionalProperties: false,
@@ -1555,7 +1627,8 @@ const updateProtocolTool: CoachTool = {
     // cannot show it, and clearing one is done by omitting it.
     return (
       `Update "${target.name}": ${count} item${plural} ` +
-      `(was ${wasCount})${notes ? ` — ${notes}` : ''}${noteChangePhrase(live, next)} ` +
+      `(was ${wasCount})${notes ? ` — ${notes}` : ''}${noteChangePhrase(live, next)}` +
+      `${linkChangePhrase(live, next)} ` +
       `· applies to today's plan now`
     );
   },

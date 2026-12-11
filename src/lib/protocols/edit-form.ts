@@ -23,7 +23,7 @@
  */
 import { normalizeTime } from './clock-time';
 import { DAILY, normalizeContent } from './content';
-import type { Cadence, ProtocolContent } from './types';
+import type { Cadence, ProtocolContent, RotationSession } from './types';
 
 /** One item under edit. `key` is a mount-local id for React lists only. */
 export type EditItem = {
@@ -39,6 +39,10 @@ export type EditItem = {
   cadence: Cadence;
   /** Whether this item asks the OS for a notification at its time (C10). */
   remind: boolean;
+  /** Round 4 (C1): the saved workout this item is, or null. */
+  routineId: string | null;
+  /** Round 4 (P1): a rotation's sessions, in order; empty when not a rotation. */
+  sessions: RotationSession[];
 };
 
 /** One phase under edit. `days` is text so the field can be empty = open-ended. */
@@ -60,7 +64,18 @@ export function parseDays(text: string): number | null {
 
 /** A fresh item, blank but for its identity. */
 export function blankItem(key: number, id: string): EditItem {
-  return { key, id, title: '', time: '', dose: '', why: '', cadence: DAILY, remind: false };
+  return {
+    key,
+    id,
+    title: '',
+    time: '',
+    dose: '',
+    why: '',
+    cadence: DAILY,
+    remind: false,
+    routineId: null,
+    sessions: [],
+  };
 }
 
 /**
@@ -83,6 +98,8 @@ export function seedPhases(content: ProtocolContent, nextKey: () => number): Edi
       why: it.notes ?? '',
       cadence: it.cadence,
       remind: it.remind,
+      routineId: it.routine_id ?? null,
+      sessions: it.sessions ?? [],
     })),
   }));
 }
@@ -109,9 +126,47 @@ export function buildContent(phases: EditPhase[]): ProtocolContent {
           notes: it.why,
           cadence: it.cadence,
           remind: it.remind,
+          routine_id: it.routineId,
+          sessions: it.sessions,
         })),
     })),
   });
+}
+
+/**
+ * Link an item to one saved workout (C1), or unlink it with null. Linking
+ * ends a rotation: an item is one workout or a rotation of several, not both.
+ */
+export function linkWorkout(routineId: string | null): Partial<EditItem> {
+  return { routineId, sessions: [] };
+}
+
+/**
+ * Add a saved workout as the rotation's next session (P1), minting the
+ * session's id through `mint`. The first session added to an item that was
+ * linked to one workout keeps that workout as session 1, so turning a linked
+ * item into a rotation loses nothing. A rotation drops the single link.
+ */
+export function addSession(
+  item: EditItem,
+  routine: { id: string; name: string },
+  mint: () => string,
+  nameOf: (routineId: string) => string | null
+): Partial<EditItem> {
+  const sessions = [...item.sessions];
+  if (sessions.length === 0 && item.routineId && item.routineId !== routine.id) {
+    const name = nameOf(item.routineId);
+    if (name) sessions.push({ id: mint(), routine_id: item.routineId, title: name });
+  }
+  sessions.push({ id: mint(), routine_id: routine.id, title: routine.name });
+  return { sessions, routineId: null };
+}
+
+/** Remove one session. A rotation left with one session becomes that workout's link. */
+export function removeSession(item: EditItem, sessionId: string): Partial<EditItem> {
+  const sessions = item.sessions.filter((s) => s.id !== sessionId);
+  if (sessions.length === 1) return { sessions: [], routineId: sessions[0]!.routine_id };
+  return { sessions };
 }
 
 /** Swap `index` with its neighbour in `by` steps; the same array if it can't. */

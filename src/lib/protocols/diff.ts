@@ -36,7 +36,14 @@ import { cadenceText } from './cadence';
 import type { ProtocolContent, ProtocolItem, ProtocolPhase } from './types';
 
 /** The item fields the diff reports individually. */
-export type ItemField = 'title' | 'scheduled_time' | 'dose' | 'notes' | 'cadence' | 'remind';
+export type ItemField =
+  | 'title'
+  | 'scheduled_time'
+  | 'dose'
+  | 'notes'
+  | 'cadence'
+  | 'remind'
+  | 'workout';
 
 export type ItemChange =
   | { kind: 'added'; before: null; after: ProtocolItem }
@@ -62,14 +69,43 @@ export type ContentDiff = {
   identical: boolean;
 };
 
-const FIELDS: ItemField[] = ['title', 'scheduled_time', 'dose', 'notes', 'cadence', 'remind'];
+const FIELDS: ItemField[] = [
+  'title',
+  'scheduled_time',
+  'dose',
+  'notes',
+  'cadence',
+  'remind',
+  'workout',
+];
+
+/**
+ * Round 4: an item's workout link or rotation as one comparable string — the
+ * ids decide whether it changed; {@link workoutText} is what a line prints.
+ */
+function workoutKey(item: ProtocolItem): string {
+  if (item.sessions && item.sessions.length > 0) {
+    return item.sessions.map((s) => `${s.id}=${s.routine_id}`).join(',');
+  }
+  return item.routine_id ?? '';
+}
+
+/** How a link reads in a diff line. The rotation by its session names, in order. */
+function workoutText(item: ProtocolItem): string {
+  if (item.sessions && item.sessions.length > 0) {
+    return `rotation ${item.sessions.map((s) => s.title).join(' → ')}`;
+  }
+  return item.routine_id ? 'a saved workout' : 'none';
+}
 
 /** Which of an item's fields differ. Cadence compares by its canonical text. */
 function changedFields(before: ProtocolItem, after: ProtocolItem): ItemField[] {
   return FIELDS.filter((field) =>
     field === 'cadence'
       ? cadenceText(before.cadence) !== cadenceText(after.cadence)
-      : before[field] !== after[field]
+      : field === 'workout'
+        ? workoutKey(before) !== workoutKey(after)
+        : before[field] !== after[field]
   );
 }
 
@@ -210,6 +246,7 @@ function fieldText(item: ProtocolItem, field: ItemField): string {
   // A boolean has no "none": a reminder is on or it is off, and printing
   // "reminder none → true" would read as a third state that does not exist.
   if (field === 'remind') return item.remind ? 'on' : 'off';
+  if (field === 'workout') return workoutText(item);
   return item[field] ?? 'none';
 }
 
@@ -265,4 +302,5 @@ const FIELD_LABEL: Record<Exclude<ItemField, 'title'>, string> = {
   notes: 'note',
   cadence: 'cadence',
   remind: 'reminder',
+  workout: 'workout',
 };

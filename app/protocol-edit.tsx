@@ -18,6 +18,10 @@ import {
   SaveFootnote,
 } from '@/components/protocols/form-controls';
 import { TimeControl } from '@/components/protocols/time-control';
+import {
+  type RoutineChoice,
+  WorkoutLinkControl,
+} from '@/components/protocols/workout-link-control';
 import { Chip } from '@/components/ui/chip';
 import { Screen } from '@/components/ui/screen';
 import { SectionLabel } from '@/components/ui/section-label';
@@ -28,6 +32,7 @@ import { getDb } from '@/lib/db/client';
 import { todayISODate } from '@/lib/db/date';
 import { newId } from '@/lib/db/id';
 import { rederiveMissionFromToday } from '@/lib/db/repositories/mission-generate';
+import { listRoutines } from '@/lib/db/repositories/routines';
 import {
   createProtocolWithVersion,
   deleteProtocol,
@@ -275,6 +280,10 @@ function ProtocolEditor({
   const [phases, setPhases] = useState<EditPhase[]>(seed.phases);
   const [openKey, setOpenKey] = useState<number | null>(seed.openKey);
   const [changeNotes, setChangeNotes] = useState('');
+  // Saved workouts an item may link or rotate through (round 4), read once.
+  const [routines] = useState<RoutineChoice[]>(() =>
+    listRoutines(getDb()).map((r) => ({ id: r.id, name: r.name }))
+  );
 
   // Re-entrancy guard: the screen stays touchable during the pop transition,
   // and a double-tap would otherwise run the whole save twice.
@@ -642,6 +651,8 @@ function ProtocolEditor({
               open={openKey === item.key}
               phases={phased ? phases : null}
               phaseKey={phase.key}
+              routines={type === 'training_block' ? routines : null}
+              mint={mint}
               onToggle={() => setOpenKey((open) => (open === item.key ? null : item.key))}
               onChange={(patch) => updateItem(item.key, patch)}
               onMove={(by) => moveItem(phase.key, index, by)}
@@ -807,6 +818,8 @@ function ItemRow({
   open,
   phases,
   phaseKey,
+  routines,
+  mint,
   onToggle,
   onChange,
   onMove,
@@ -821,6 +834,9 @@ function ItemRow({
   /** Every phase, when there is more than one — the item's phase chips. */
   phases: EditPhase[] | null;
   phaseKey: number;
+  /** Saved workouts, on a training block only (round 4, C1/P1); null elsewhere. */
+  routines: RoutineChoice[] | null;
+  mint: () => string;
   onToggle: () => void;
   onChange: (patch: Partial<Omit<EditItem, 'key' | 'id'>>) => void;
   onMove: (by: -1 | 1) => void;
@@ -912,6 +928,9 @@ function ItemRow({
             itemLabel={title || 'this item'}
             onChange={(cadence) => onChange({ cadence })}
           />
+          {routines ? (
+            <WorkoutLinkControl item={item} routines={routines} mint={mint} onChange={onChange} />
+          ) : null}
           {phases ? (
             <View className="mt-2">
               <View className="flex-row flex-wrap gap-2">
