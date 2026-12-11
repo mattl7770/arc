@@ -142,12 +142,21 @@ module.exports = {
         // not a state — so it needs neither a text cut nor a bar cut, and it is
         // deliberately left at 4.21:1 on the rail, BELOW all four graded cuts:
         // a withheld verdict must never out-shout a stated one.
+        //
+        // THE `wrap` CUT (round 4, E2) — the same bars' overage. Past target
+        // the excess wraps back over the bar from the left in a DARKER SHADE of
+        // the bar's own colour: each `bar` value at half its sRGB channels, so
+        // the hue is the state's and the layer reads as "more of it". 1.80–1.88:1
+        // against the bar cut it lies on (geometry and the printed `+340` carry
+        // the reading; the shade separates the layers), ~11.7:1 on `paper`.
+        // `unknown` gets one too, so a withheld verdict can still show an
+        // overage's length in its own neutral.
         signal: {
-          optimal: { DEFAULT: '#2E8B57', ink: '#185A36', bar: '#005B30' },
-          good: { DEFAULT: '#2C6C95', ink: '#24567A', bar: '#00537E' },
-          caution: { DEFAULT: '#A97B22', ink: '#6E4F15', bar: '#694900' },
-          poor: { DEFAULT: '#AA402C', ink: '#8F3524', bar: '#9D1700' },
-          unknown: '#5C5340',
+          optimal: { DEFAULT: '#2E8B57', ink: '#185A36', bar: '#005B30', wrap: '#002E18' },
+          good: { DEFAULT: '#2C6C95', ink: '#24567A', bar: '#00537E', wrap: '#002A3F' },
+          caution: { DEFAULT: '#A97B22', ink: '#6E4F15', bar: '#694900', wrap: '#352500' },
+          poor: { DEFAULT: '#AA402C', ink: '#8F3524', bar: '#9D1700', wrap: '#4F0C00' },
+          unknown: { DEFAULT: '#5C5340', wrap: '#2E2A20' },
         },
       },
       fontFamily: {

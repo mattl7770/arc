@@ -25,7 +25,7 @@ import { useCombineMeals } from '@/hooks/use-combine-meals';
 import { useUndoOffer } from '@/hooks/use-undo-offer';
 import { todayISODate } from '@/lib/db/date';
 import { expectedDayFraction } from '@/lib/home/readiness';
-import { barFigure, macroGrade, OVERFLOW_CAP } from '@/lib/nutrition/bar';
+import { barFigure, excessLabel, macroGrade } from '@/lib/nutrition/bar';
 import { fmtInt, macroCells } from '@/lib/nutrition/format';
 import { dayKeyMicros, totalsOnlyNote } from '@/lib/nutrition/key-micro';
 import {
@@ -130,10 +130,9 @@ import type { SignalLevel } from '@/types/home';
  * The full argument for why two pine buttons is one claim and not two is at the
  * buttons. Since FB2 the macro bars' FILLS spend no accent — a met bar's pine
  * fill was C6's one state mark here, and the fills now carry the signal palette
- * instead. Since FB3 the one pine the bars carry is the run past the mark on an
- * over-target day: a state mark, the class C6's met fill was, absent on any day
- * that stays inside its targets, and at most ~7% of the buttons' own area (see
- * {@link MacroBar}).
+ * instead. FB3's pine run past the mark went in round 4 (E2): the overage now
+ * wraps back over the bar in a darker shade of its own signal colour, so the
+ * bars spend no accent at all (see {@link MacroBar}).
  *
  * ## Readability (C6, 2026-09-14 — docs/spikes/nutrition-readability.md)
  *
@@ -301,8 +300,7 @@ function targetsCorner(
  * 0.9° of the swatch), the most chromatic colour that still clears 4.5:1 on the
  * rail. The derivation is written beside the tokens in tailwind.config.js.
  * Measured against the rail, `paper-deep` `#C6C1B0`, and against `paper`
- * `#E7E4DA` — the grid device draws no ground, so the sheet is what the room
- * past the mark sits on:
+ * `#E7E4DA`, the sheet the grid device sits on:
  *
  * | state | `bar` cut | on the rail | on the paper | chroma vs the ink cut |
  * | --- | --- | --- | --- | --- |
@@ -341,76 +339,49 @@ function targetsCorner(
  *     still says `kcal over`;
  *   - the figure and its denominator are unchanged, in mono, above the bar;
  *   - the FILL LENGTH is still literal progress, a met bar still reaches the
- *     terminator, and an over bar now draws ink past it — geometry, not hue;
+ *     terminator, and an over bar wraps and prints its `+340` — geometry and
+ *     a number, not hue;
  *   - Home still states the pillar's level in a word (`signalConditionLabel`).
  *
- * ## Geometry — the rail, the mark, and the room past it (FB3)
+ * ## Geometry — full width, and the wrap (round 4, E2/E3)
  *
- * **6px tall, 3px terminator**, as FB2 set them. 4px was C6's compromise between
- * rule and gauge, and it lost on hardware; 6px (18 device pixels at @3x) reads as
- * a measured bar rather than a hairline, and the terminator is 3px wide and full
- * height — 18×9 device pixels, 2.25× C6's 2×4pt nick. The owner, on those:
- * *"size of the bars is ok."* FB3 changes LENGTH, to answer the other half of his
- * note: *"the blue could also go over the bar again for overflow."*
+ * **6px tall, 3px terminator**, as FB2 set them (*"size of the bars is ok"*).
  *
- *     [==== fill ====..... rail .....|]  2px  [== run ==+ ....... room ]
- *      flex 1: the target, and only it  gutter  flex OVERFLOW_CAP
+ *     [==wrap==]======= fill =======|   +340
+ *      darker    the target, the whole width    the excess, in mono
  *
- * - **The rail is the target and only the target.** The fill caps at 100% of
- *   it, and a met bar reaches the terminator at its right end — a day exactly
- *   on target is a FULL rail, which is the reading C6 protected by refusing to
- *   rescale the rail. That refusal stands.
- * - **The room past the mark is half the rail's length** — the flex ratio IS
- *   {@link OVERFLOW_CAP}, the same constant `barFigure` caps at, so the cap and
- *   the room cannot disagree. Over target, the excess draws there: a 2,900 on
- *   2,400 day is a full rail and a run 21% of the rail's length past it. At
- *   exactly 150% the run fills the room; past it the run stops and a `+` is
- *   knocked out of its end in `pine-on` (9.52:1 on pine). The mono figure above
- *   says by how much; the bar says *over, by this much, or by more than this*.
- * - **A 2px gutter of bare sheet keeps the two marks two.** Butted together they
- *   would read as one longer bar: the run is 1.66:1 against the terminator, and
- *   pine against the `good` cut is two dark blues (ΔEok 0.084, the closest any
- *   two colours on the bar come). On the sheet both edges are crisp — paper
- *   against pine 8.31:1, against the fills 6.46–6.50:1 — and the mark stays
- *   exactly where the target is.
+ * - **The rail is the target and runs the full width.** FB3 kept a third of the
+ *   width as room past the mark, so the rail was two-thirds of the bar on every
+ *   day. Round 4 (the owner's call): full width. The fill caps at 100% of the
+ *   rail and a met bar reaches the terminator at its right end, so a day
+ *   exactly on target is a FULL rail. That reading is unchanged.
+ * - **Over target, the excess wraps back from the left** in the `wrap` cut, a
+ *   darker shade of the same signal colour (tailwind.config.js). 130% is a full
+ *   rail with its first 30% overdrawn. Over 200% the wrap covers the rail once
+ *   and stops (`capped`); the figure says how far.
+ * - **The figure at the end** (`+340`) is the excess in the metric's own unit,
+ *   mono, beside the bar. It is printed only when the day is over, so a bar
+ *   inside its target is exactly as wide as it always was.
  *
- * **The cost, stated:** the rail is two-thirds of the bar's width on EVERY day,
- * over or not, so a day that is never over draws a shorter rail than FB2 did.
- * That is the price of drawing past the mark without rescaling it; whether the
- * bare third reads as room or as a bar cut short is a device question.
+ * Applied to all four bars (E3): kcal under the hero, protein, carbs and fat
+ * under their cells.
  *
- * ## The run is the accent, and the only accent the bars spend
- *
- * He asked for "the blue", and pine is the right one: the FILL wears the
- * verdict's palette and the RUN is behaviour beyond the plan — what was eaten
- * past the target — so the two meanings sit side by side in their two palettes
- * and never share a colour. The run is a STATE mark, the class the accent
- * budget admits (C6's met-bar pine fill was the same class, and FB2 gave it
- * back), not a claim to be the next action: Photo and Describe stay the only
- * action in pine. Nothing is pine until a target is passed, so an ordinary day
- * carries none. **At most** — all four bars past 150% on a 393pt phone — the runs
- * total about 215pt of 6pt ink, ~1,300pt², roughly 7% of the ~17,900pt² the two
- * capture buttons already spend. A plausible heavy day (+21% kcal, +11% protein,
- * +25% carbs, +29% fat) draws about 90pt of it.
+ * **No accent.** FB3's run past the mark was pine; the wrap is the grade's own
+ * colour, darker, so the bars carry the verdict's palette and nothing else, and
+ * Photo and Describe stay the only pine on the screen.
  *
  * The terminator measures **2.12–2.14:1** against the graded fills (`ink`
- * `#1C1911` on the four `bar` cuts). That is under 3:1 and it is accepted, for
- * the reason the rail is: it is not what carries the state. `met` is carried by
- * the fill reaching the rail's end (geometry, at full width) and by the label's
- * own word; the terminator marks WHERE THE TARGET IS, and it is at its most
- * legible exactly when it matters most for that — 9.74:1 on the bare rail, where
- * the fill has not arrived. It is strictly better than C6's, besides: that one
- * sat on `ink-secondary` at 1.66:1.
+ * `#1C1911` on the four `bar` cuts). That is under 3:1 and it is accepted: it
+ * is not what carries the state. `met` is carried by the fill reaching the
+ * rail's end and by the label's own word; the terminator marks WHERE THE TARGET
+ * IS, at 9.74:1 on the bare rail where the fill has not arrived.
  *
  * Filled views on a filled track, never a border: a one-sided border width
  * beside a border colour is the shape that drops RN off its CoreAnimation border
- * path (src/components/ui/block.tsx). The gutter is empty space and the `+` is
- * two filled 1px views, for the same reason.
+ * path (src/components/ui/block.tsx).
  *
- * **It says nothing to VoiceOver.** The cell above already speaks the same fact
- * in words; a bar that read as "seventy-two percent" beside a number that says
- * "86 left" would be two readings of one quantity — which is, for once, exactly
- * what the old withheld-in-`remaining` rule was right to worry about.
+ * **The bar says nothing to VoiceOver.** The cell above already speaks the same
+ * fact in words; the `+340` figure is hidden with it for the same reason.
  */
 function MacroBar({
   eaten,
@@ -421,45 +392,37 @@ function MacroBar({
   target: number | null;
   level: SignalLevel;
 }) {
-  const { fillPct, met, overPct, capped } = barFigure(eaten, target ?? 0);
+  const { fillPct, met, wrapPct, excess, capped } = barFigure(eaten, target ?? 0);
+  const figure = wrapPct > 0 ? excessLabel(excess) : null;
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no"
       testID={`macro-bar-${level}`}
-      className="mt-1.5 h-[6px] flex-row">
-      {/* The rail: the target's span, and nothing past it. */}
+      className="mt-1.5 flex-row items-center gap-1.5">
+      {/* The rail: the target's span, the full width. */}
       <View className="relative h-[6px] bg-paper-deep" style={{ flex: 1 }}>
         <View className={MACRO_BAR_FILL[level]} style={{ width: `${fillPct}%` }} />
+        {/* The wrap: the excess, back over the rail from the left, in the
+            darker shade of the same grade. Absolutely positioned so it lies ON
+            the fill rather than pushing it along. */}
+        {wrapPct > 0 ? (
+          <View
+            testID={capped ? 'macro-wrap-capped' : 'macro-wrap'}
+            className={MACRO_BAR_WRAP[level]}
+            style={{ width: `${wrapPct}%` }}
+          />
+        ) : null}
         {/* The terminator. Absolutely positioned at the rail's right end rather
             than appended after the fill, so it marks where the TARGET is and
-            not where the fill happens to stop — they are the same point only
-            because the fill caps at 100%, and the mark must not move if that
-            ever changes. */}
+            not where the fill happens to stop. */}
         {met ? <View className="absolute right-0 top-0 h-[6px] w-[3px] bg-ink" /> : null}
       </View>
-      {/* The gutter — bare sheet, drawn on every day, so the rail's length
-          never depends on whether today is over. */}
-      <View className="w-[2px]" />
-      {/* The room past the mark: `OVERFLOW_CAP` of the rail's length. */}
-      <View className="h-[6px]" style={{ flex: OVERFLOW_CAP }}>
-        {overPct > 0 ? (
-          <View
-            testID="macro-over"
-            className={MACRO_BAR_OVER}
-            style={{ width: `${overPct / OVERFLOW_CAP}%` }}>
-            {/* Past the cap: a `+` knocked out of the run's end. Inside the run
-                rather than after it, so a capped run is never SHORTER than one
-                at exactly 150%. */}
-            {capped ? (
-              <View testID="macro-over-cap" className="absolute right-[2px] top-0 h-[6px] w-[5px]">
-                <View className="absolute left-0 top-[2.5px] h-px w-[5px] bg-pine-on" />
-                <View className="absolute left-[2px] top-[0.5px] h-[5px] w-px bg-pine-on" />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
+      {figure !== null ? (
+        <Text testID="macro-excess" className="font-mono text-[11px] leading-3 text-ink-secondary">
+          {figure}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -476,12 +439,10 @@ function MacroBar({
  * beside those renders, is what closes the gap between "the right level reached
  * the bar" and "the right class is on it".
  *
- * The four graded levels take the `bar` cut (FB3 — the measurements are at
- * {@link MacroBar}). `unknown` is the metadata ink, not a fifth hue — an absent
- * verdict is absent. Its rail is usually empty besides (no target, no
- * denominator, no fill), but not always: a day before 10:00 or one that changed
- * timezone draws its real length in this neutral cut, which is the timezone
- * ADR's rule made visible — show the quantity, withhold the judgment.
+ * The four graded levels take the `bar` cut (FB3). `unknown` is the metadata
+ * ink, not a fifth hue — an absent verdict is absent. A day before 10:00 or one
+ * that changed timezone draws its real length in this neutral cut, which is the
+ * timezone ADR's rule made visible — show the quantity, withhold the judgment.
  */
 const MACRO_BAR_FILL: Record<SignalLevel, string> = {
   optimal: 'h-[6px] bg-signal-optimal-bar',
@@ -491,12 +452,17 @@ const MACRO_BAR_FILL: Record<SignalLevel, string> = {
   unknown: 'h-[6px] bg-signal-unknown',
 };
 
-/** The run past the mark — one literal whatever the grade, because how far over
- *  the day went is behaviour: it wears the accent, never the verdict's palette.
- *  Exported beside the fill table for the same reason that one is. */
-const MACRO_BAR_OVER = 'relative h-[6px] bg-pine';
+/** The wrap (round 4, E2): the same grade, darker — `signal-*-wrap`. Whole
+ *  literals for the same reason as the fill table, and exported beside it. */
+const MACRO_BAR_WRAP: Record<SignalLevel, string> = {
+  optimal: 'absolute left-0 top-0 h-[6px] bg-signal-optimal-wrap',
+  good: 'absolute left-0 top-0 h-[6px] bg-signal-good-wrap',
+  caution: 'absolute left-0 top-0 h-[6px] bg-signal-caution-wrap',
+  poor: 'absolute left-0 top-0 h-[6px] bg-signal-poor-wrap',
+  unknown: 'absolute left-0 top-0 h-[6px] bg-signal-unknown-wrap',
+};
 
-export { MACRO_BAR_FILL, MACRO_BAR_OVER };
+export { MACRO_BAR_FILL, MACRO_BAR_WRAP };
 
 /** Whole class literals — Tailwind's scanner never sees a built fragment. The
  *  first two cells are fixed so the macros form COLUMNS down the day (a record

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+
+import { useLiveReload } from '@/hooks/use-live-reload';
 
 import { getDb } from '@/lib/db/client';
 import { dayParts, logicalDate, shiftISODate, todayISODate } from '@/lib/db/date';
@@ -342,7 +343,8 @@ export function useDataOverview(): DataOverview {
     setState(read());
   }, []);
 
-  useFocusEffect(reload);
+  // Focus, foreground and foreground writes (round 4, F2).
+  useLiveReload(reload);
 
   return { ...state, reload };
 }

@@ -12,7 +12,7 @@
  * db/nutrition.test.mjs.
  */
 import type { Database, Scalar } from '../database';
-import { localDaysList, todayISODate } from '../date';
+import { dayStartMinutes, getDayStartsAt, localDaysList, todayISODate } from '../date';
 import { newId } from '../id';
 import type { DateString, TimeString } from '../types';
 import { CombineRefused, combinedName, planCombine } from '@/lib/nutrition/combine';
@@ -79,14 +79,28 @@ export function logMeal(db: Database, meal: NewMeal): string {
 }
 
 /**
- * The day's meals in eating order — by wall-clock time, untimed meals last,
- * ties by insertion. `date` is the local calendar day (todayISODate), passed in
- * so the headless tests are deterministic.
+ * The day's meals in eating order — by minutes since the day began, untimed
+ * meals last, ties by insertion. `date` is the logical day (todayISODate),
+ * passed in so the headless tests are deterministic.
+ *
+ * Minutes since `dayStartsAt`, not clock text (round 4, F1): with the day
+ * starting at 04:00, a 01:00 snack is the LAST thing eaten on that day and
+ * sorts after a 22:00 dinner. The key is `mealListOrder`'s
+ * (src/lib/nutrition/combine.ts), so the list and the meal a combine keeps
+ * agree. `dayStartsAt` omitted reads the installed boundary.
  */
-export function listTodayMeals(db: Database, date: string): MealRow[] {
+export function listTodayMeals(
+  db: Database,
+  date: string,
+  dayStartsAt: string = getDayStartsAt()
+): MealRow[] {
   return db.all<MealRow>(
-    `SELECT * FROM meals WHERE date = ? ORDER BY (time IS NULL), time, created_at, id`,
-    [date]
+    `SELECT * FROM meals WHERE date = ?
+     ORDER BY (time IS NULL),
+              (CAST(substr(time, 1, 2) AS INTEGER) * 60 + CAST(substr(time, 4, 2) AS INTEGER)
+                 - ? + 1440) % 1440,
+              time, created_at, id`,
+    [date, dayStartMinutes(dayStartsAt)]
   );
 }
 

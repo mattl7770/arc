@@ -145,6 +145,20 @@ export const palette = {
     caution: '#694900',
     poor: '#9D1700',
   },
+  /**
+   * The WRAP cut (round 4, E2) — the macro bars' overage, drawn back over the
+   * bar from the left. Each `signalBar` value at half its sRGB channels (the
+   * metadata ink's for `unknown`), mirrored from `signal.*.wrap` in
+   * tailwind.config.js: the state's own hue, darker, 1.80–1.88:1 against the
+   * bar it lies on.
+   */
+  signalWrap: {
+    optimal: '#002E18',
+    good: '#002A3F',
+    caution: '#352500',
+    poor: '#4F0C00',
+    unknown: '#2E2A20',
+  },
 } as const;
 
 /**

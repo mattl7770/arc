@@ -11,7 +11,9 @@
  * ## The rules, and why each one
  *
  * - **The earliest meal survives**, in the day list's own order — timed meals
- *   by clock, untimed ones after them, then by when they were logged. Its id,
+ *   by minutes since the day began (his `dayStartsAt`, so with a 04:00 start a
+ *   01:00 snack is later than a 22:00 dinner), untimed ones after them, then by
+ *   when they were logged. Its id,
  *   its date and its time are the result's. "The earliest time" is the only
  *   default that needs no explaining: the meal started when its first part was
  *   eaten. Keeping that meal's ROW (not minting a new one) is what keeps every
@@ -37,6 +39,8 @@
  *   than one being chosen silently. Two meals from the SAME recipe combine and
  *   keep it.
  */
+import { dayStartMinutes } from '@/lib/db/date';
+
 import { fmtInt } from './format';
 import type { MealRow } from './types';
 
@@ -46,16 +50,42 @@ export type CombinableMeal = Pick<
   'id' | 'date' | 'time' | 'name' | 'kcal' | 'recipe_id' | 'created_at'
 >;
 
+/** `"HH:MM"` → minutes since the logical day began, or null for junk. With the
+ *  day starting at 04:00, 23:50 is 1190 and 00:20 is 1220: the same day, in
+ *  eating order. `dayStartsAt` omitted reads the installed boundary. */
+export function minutesIntoDay(time: string, dayStartsAt?: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  const start = dayStartMinutes(dayStartsAt);
+  return (hours * 60 + minutes - start + 24 * 60) % (24 * 60);
+}
+
 /**
- * The day list's own order (`listTodayMeals`): timed meals by clock, untimed
- * after them, then by when they were logged, then by id. The first meal in
- * this order is the one a combine keeps.
+ * The day list's own order (`listTodayMeals`): timed meals by minutes since the
+ * day began, untimed after them, then by when they were logged, then by id. The
+ * first meal in this order is the one a combine keeps.
+ *
+ * By minutes since `dayStartsAt`, not by clock text (round 4, F1): with the day
+ * starting at 04:00 a 01:00 snack belongs AFTER a 22:00 dinner, and sorting the
+ * text put it first. The SQL in `listTodayMeals` computes the same key.
  */
-export function mealListOrder(a: CombinableMeal, b: CombinableMeal): number {
+export function mealListOrder(
+  a: CombinableMeal,
+  b: CombinableMeal,
+  dayStartsAt?: string
+): number {
   const aUntimed = a.time === null ? 1 : 0;
   const bUntimed = b.time === null ? 1 : 0;
   if (aUntimed !== bUntimed) return aUntimed - bUntimed;
-  if (a.time !== b.time) return (a.time ?? '') < (b.time ?? '') ? -1 : 1;
+  if (a.time !== b.time) {
+    const at = minutesIntoDay(a.time ?? '', dayStartsAt) ?? -1;
+    const bt = minutesIntoDay(b.time ?? '', dayStartsAt) ?? -1;
+    if (at !== bt) return at - bt;
+    return (a.time ?? '') < (b.time ?? '') ? -1 : 1;
+  }
   if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
@@ -95,12 +125,13 @@ export type CombinePlan<M extends CombinableMeal = CombinableMeal> =
 export function planCombine<M extends CombinableMeal>(
   chosen: readonly M[],
   pending: ReadonlySet<string> = new Set(),
-  keepId: string | null = null
+  keepId: string | null = null,
+  dayStartsAt?: string
 ): CombinePlan<M> {
   const unique = [...new Map(chosen.map((m) => [m.id, m])).values()];
   if (unique.length < 2) return { kind: 'too-few', count: unique.length };
 
-  const sorted = [...unique].sort(mealListOrder);
+  const sorted = [...unique].sort((a, b) => mealListOrder(a, b, dayStartsAt));
   const named = sorted.find((m) => m.id === keepId);
   const ordered = named ? [named, ...sorted.filter((m) => m !== named)] : sorted;
   const keep = ordered[0]!;
