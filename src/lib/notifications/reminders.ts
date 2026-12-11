@@ -403,7 +403,7 @@ export type NotificationRoute =
   | { kind: 'nudge'; id: string }
   /** A protocol item's own nudge (C10) — the tap belongs on the mission, where
    *  the item can actually be ticked, not on the protocol's reference screen. */
-  | { kind: 'mission' }
+  | { kind: 'mission'; routineId?: string }
   /** "Rest complete" (./rest-timer.ts) — back to the live workout. Until round
    *  3 this mapped to nothing, so the tap opened ARC wherever it last was. */
   | { kind: 'rest' };
@@ -418,7 +418,12 @@ export function routeForNotification(
     return typeof data.nudgeId === 'string' ? { kind: 'nudge', id: data.nudgeId } : null;
   }
   if (data.kind === 'checkin') return { kind: 'checkin' };
-  if (typeof data.protocolItem === 'string') return { kind: 'mission' };
+  if (typeof data.protocolItem === 'string') {
+    // Round 4 (C1): an item linked to a saved workout opens the logger on it.
+    return typeof data.routineId === 'string' && data.routineId !== ''
+      ? { kind: 'mission', routineId: data.routineId }
+      : { kind: 'mission' };
+  }
   if (typeof data.reminderId === 'string') {
     return { kind: 'reminder', id: data.reminderId, checkin: data.checkin === true };
   }
@@ -899,7 +904,12 @@ async function runReminderSyncPass(
             // `day` is the LOGICAL day this occurrence belongs to, so a
             // delivered one can be matched to its row once ticked
             // (`settledDeliveries`) without re-deriving the day from the clock.
-            data: { protocolItem: item.key, protocolId: item.protocolId, day: item.day },
+            data: {
+              protocolItem: item.key,
+              protocolId: item.protocolId,
+              day: item.day,
+              ...(item.routineId ? { routineId: item.routineId } : {}),
+            },
           },
           // One dated moment, never a repeating trigger: a repeat would keep
           // firing on days the item was already done, and nothing about a

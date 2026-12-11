@@ -8,8 +8,11 @@ import { palette } from '@/constants/theme';
 import type { CoachItemView } from '@/lib/home/day-plan';
 import type { MissionItem, MissionStatus } from '@/types/home';
 
+import type { RotationToday } from '@/lib/db/repositories/rotations';
+
 import { CoachItemRow } from './coach-item-row';
 import { MissionItemRow } from './mission-item';
+import { RotationRestRow } from './rotation-rest-row';
 
 type Props = {
   leadingSettled: MissionItem[];
@@ -38,6 +41,12 @@ type Props = {
   activeCoachKey?: string | null;
   onOpenCoach?: (key: string) => void;
   onDismissCoach?: (key: string) => void;
+  /**
+   * Rotations a rest-day pick took off today (round 4, P2) — UNCOUNTED lines
+   * after the Coach's items, each a tap away from the session chooser.
+   */
+  restRows?: RotationToday[];
+  onChooseRest?: (rotation: RotationToday) => void;
 };
 
 /**
@@ -255,6 +264,8 @@ export function Mission({
   activeCoachKey = null,
   onOpenCoach,
   onDismissCoach,
+  restRows = [],
+  onChooseRest,
 }: Props) {
   const [showSettled, setShowSettled] = useState(false);
   // Folding one row saves nothing and costs a tap, so the control only exists
@@ -267,9 +278,10 @@ export function Mission({
   // Where the open part of the day begins in what is drawn: the Coach's items
   // go there, so they read as "now", not as history or as the end of the day.
   const coachAt = folded ? 0 : leadingSettled.length;
-  const drawn: ({ coach: CoachItemView } | { row: MissionItem })[] = [
+  const drawn: ({ coach: CoachItemView } | { row: MissionItem } | { resting: RotationToday })[] = [
     ...visible.slice(0, coachAt).map((row) => ({ row })),
     ...(onOpenCoach && onDismissCoach ? coachRows.map((coach) => ({ coach })) : []),
+    ...(onChooseRest ? restRows.map((resting) => ({ resting })) : []),
     ...visible.slice(coachAt).map((row) => ({ row })),
   ];
 
@@ -338,7 +350,12 @@ export function Mission({
           not "currently folded".
         */}
         {drawn.map((entry, index) =>
-          'coach' in entry ? (
+          'resting' in entry ? (
+            <View key={`rest:${entry.resting.key}`}>
+              <Divider first={index === 0 && !foldable} />
+              <RotationRestRow rotation={entry.resting} onChoose={onChooseRest!} />
+            </View>
+          ) : 'coach' in entry ? (
             <View key={entry.coach.key}>
               <Divider first={index === 0 && !foldable} />
               <CoachItemRow

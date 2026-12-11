@@ -521,6 +521,10 @@ export type RemindableEntry = {
   scheduledTime: string;
   /** The item's rationale line, used as the notification body. */
   why: string | null;
+  /** Round 4: the saved workout the row is, so the tap opens the logger on it. */
+  routineId: string | null;
+  /** Round 4: a rotation row's session, the title the notification shows. */
+  sessionTitle: string | null;
 };
 
 /**
@@ -543,7 +547,9 @@ export function remindableEntries(db: Database, date: string): RemindableEntry[]
             json_extract(e.value, '$.item') AS itemId,
             e.title AS title,
             e.scheduled_time AS scheduledTime,
-            json_extract(e.value, '$.why') AS why
+            json_extract(e.value, '$.why') AS why,
+            json_extract(e.value, '$.routine') AS routineId,
+            json_extract(e.value, '$.session_title') AS sessionTitle
        FROM log_entries e
        JOIN daily_logs d ON d.id = e.daily_log_id
       WHERE d.date = ?

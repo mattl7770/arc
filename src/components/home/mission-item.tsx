@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, Text, View } from 'react-native';
 
 import { palette } from '@/constants/theme';
+import { pickWhyLine } from '@/lib/home/rotation-view';
 import type { MissionItem, MissionStatus } from '@/types/home';
 
 type Props = {
@@ -210,6 +211,14 @@ export function MissionItemRow({ item, active = false, ahead = false, onToggle, 
                 .join(' · ')}
             </Text>
           </View>
+
+          {/* Round 4 (P2): the Coach picked this rotation's session today, and
+              says why in one line, on the row, whether or not it is next. */}
+          {pickWhyLine(item) ? (
+            <Text className="mt-1 font-serif text-[13px] italic leading-5 text-ink-secondary">
+              {`Coach: ${pickWhyLine(item)}`}
+            </Text>
+          ) : null}
 
           {item.why && active ? (
             <Text className="mt-1 font-serif text-[13px] italic leading-5 text-ink-secondary">

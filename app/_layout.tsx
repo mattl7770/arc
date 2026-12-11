@@ -316,6 +316,13 @@ export default function RootLayout() {
           // A protocol item's own nudge (C10). It lands on HOME, not on
           // protocol-detail: the phone buzzed to say "do this", and Home is
           // where the row is ticked. The detail screen is a reference surface.
+          // Round 4 (C1): an item linked to a saved workout opens the logger
+          // on it instead — finishing it ticks the row. The logger resumes an
+          // open session over the workout it is handed.
+          if (route.routineId) {
+            router.push({ pathname: '/workout-live', params: { routineId: route.routineId } });
+            return;
+          }
           router.push('/');
           return;
         }
