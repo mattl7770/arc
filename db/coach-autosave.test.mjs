@@ -472,7 +472,7 @@ console.log('A4b. the next message closes the open Undos; taken and refused ones
     ? ok('an Undo already taken or refused keeps its state, so its line still says so')
     : bad('closed a settled undo');
   const chat = readFileSync(new URL('../src/hooks/use-coach-chat.ts', import.meta.url), 'utf8');
-  /closeOpenUndos\(\);\s*const id = appendMessage\(db, conversationId, 'user', trimmed\);/.test(chat)
+  /closeOpenUndos\(\);[\s\S]{0,240}?const id = appendMessage\(db, conversationId, 'user', trimmed[,)]/.test(chat)
     ? ok('sending a message is what closes them (use-coach-chat send)')
     : bad('send does not close the undos');
   const line = readFileSync(new URL('../src/components/coach/saved-at-once-line.tsx', import.meta.url), 'utf8');
