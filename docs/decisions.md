@@ -126,8 +126,8 @@ times, places), read-only, behind a switch in Settings.*
    calendar's name, for the logical today through today + 6. **Never** notes, attendees, organiser,
    URLs or alarms: the seam (`src/lib/calendar/calendar.ts`) reads only the five fields plus the
    calendar id and status off the native object, so the others never exist in JavaScript. Cancelled
-   events are dropped. Every calendar on the phone is read; a per-calendar picker was left out of
-   v1 (the Settings note says "every calendar on this phone").
+   events are dropped. Every calendar on the phone is read unless he chooses fewer (the picker,
+   below; v1 had none).
 3. **Off until he turns it on.** One switch, **Settings › Coach › Calendar**, stored in the
    preferences blob (`preferences.calendar.coachSees`, no migration). Turning it on is the only thing
    in ARC that asks iOS for calendar access, and ON is stored only when iOS grants it. With the
@@ -164,9 +164,20 @@ missing-purpose-string rejection, since EventKit covers both), they say plainly 
 use reminders, and ARC never asks for them. Until that build, the switch is disabled with a
 sentence and nothing else changes.
 
-**Revisit if** the owner wants a calendar left out (a per-calendar picker, stored as ids beside the
-switch), the block's token cost shows in the usage captions, or a calendar title ever steers the
-Coach.
+**Amended 2026-12-11 (round 4, K1): a per-calendar choice.** The owner's answer: *see only, plus a
+per-calendar choice; no writes.* While the switch is on and iOS has granted access, Settings ›
+Coach › Calendar lists the phone's event calendars (name and account), each with its own switch.
+The chosen ids are stored beside the switch as `preferences.calendar.calendars` (still no
+migration); absent means every calendar, the default, so a calendar added later is seen too, and a
+toggle that turns every one back on removes the list. The last calendar on cannot be turned off
+(the main switch is how he sees none); an empty list, should one ever be stored, sends no block and
+reads nothing. The seam (`listEventCalendars`, `readCalendarEvents(start, end, only)`) drops the
+unchosen calendars before it asks EventKit for events, so their events never reach JavaScript. The
+choice is part of the 5-minute cache key, so a change shows on the next request. Still read-only:
+the seam still names no write. Tested in `db/calendar.test.mjs` §5b and §8.
+
+**Revisit if** the block's token cost shows in the usage captions, or a calendar title ever steers
+the Coach.
 
 ## 2026-10-21 — Garmin via the official Personal API
 

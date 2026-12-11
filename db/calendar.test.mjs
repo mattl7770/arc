@@ -17,6 +17,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   calendarAccess,
   calendarModuleAvailable,
+  listEventCalendars,
   readCalendarEvents,
   requestCalendarAccess,
 } from '../src/lib/calendar/calendar.ts';
@@ -36,7 +37,9 @@ import { buildTurnContext } from '../src/lib/ai/turn-context.ts';
 import { migrate } from '../src/lib/db/migrate.ts';
 import { MIGRATIONS } from '../src/lib/db/migrations.generated.ts';
 import {
+  getCalendarChoice,
   getCalendarContextOn,
+  setCalendarChoice,
   setCalendarContextOn,
 } from '../src/lib/db/repositories/calendar-setting.ts';
 import { getOrCreateUser } from '../src/lib/db/repositories/user.ts';
@@ -130,6 +133,12 @@ console.log('\n1. the seam with the native module absent (node: no expo-calendar
       read.ok === false && read.reason === 'unavailable',
       'readCalendarEvents() returns { ok: false, reason: unavailable }',
       JSON.stringify(read)
+    );
+    const listed = await listEventCalendars();
+    check(
+      listed.ok === false && listed.reason === 'unavailable',
+      'listEventCalendars() returns { ok: false, reason: unavailable }',
+      JSON.stringify(listed)
     );
   } catch (e) {
     threw = e;
@@ -434,6 +443,55 @@ console.log('\n5. the switch, the cache, and nothing at rest');
   check(offBlock === null && offCalls === 0, 'switched off: null, and the calendar is never touched');
 }
 
+console.log('\n5b. the per-calendar choice (round 4 K1)');
+{
+  const { db } = freshDb();
+  check(getCalendarChoice(db) === null, 'no choice stored: every calendar (null)');
+  setCalendarContextOn(db, true);
+  setCalendarChoice(db, ['work', 'home', 'work']);
+  check(JSON.stringify(getCalendarChoice(db)) === '["work","home"]', 'a choice reads back, deduped');
+  setCalendarContextOn(db, false);
+  setCalendarContextOn(db, true);
+  check(
+    JSON.stringify(getCalendarChoice(db)) === '["work","home"]' && getCalendarContextOn(db) === true,
+    'switching off and on keeps the choice'
+  );
+  const prefs = JSON.parse(getOrCreateUser(db).preferences);
+  check(
+    JSON.stringify(prefs.calendar) === '{"coachSees":true,"calendars":["work","home"]}',
+    'stored beside the switch in the preferences blob (no migration)',
+    JSON.stringify(prefs.calendar)
+  );
+
+  let asked = 'unset';
+  let calls = 0;
+  const reader = async (_start, _end, only) => {
+    calls++;
+    asked = only;
+    return { ok: true, events: [ev('Standup', local(2026, 10, 21, 11, 0), local(2026, 10, 21, 11, 15))] };
+  };
+  clearCalendarCache();
+  await calendarBlockFor(db, NOW, { reader, dayStartsAt: '00:00' });
+  check(JSON.stringify(asked) === '["work","home"]', 'the read is handed the chosen ids', JSON.stringify(asked));
+  setCalendarChoice(db, ['work']);
+  await calendarBlockFor(db, new Date(NOW.getTime() + 60_000), { reader, dayStartsAt: '00:00' });
+  check(calls === 2 && JSON.stringify(asked) === '["work"]', 'a changed choice reads afresh inside the cache window');
+  setCalendarChoice(db, null);
+  await calendarBlockFor(db, new Date(NOW.getTime() + 120_000), { reader, dayStartsAt: '00:00' });
+  check(calls === 3 && asked === null, 'back to every calendar: the read gets null');
+  check(getOrCreateUser(db).preferences.includes('"calendars"') === false, 'and the stored choice is gone');
+  setCalendarChoice(db, []);
+  clearCalendarCache();
+  const none = await calendarBlockFor(db, NOW, { reader, dayStartsAt: '00:00' });
+  check(none === null && calls === 3, 'an empty choice: no block and no read, like the switch off');
+
+  const seam = readFileSync(new URL('../src/lib/calendar/calendar.ts', import.meta.url), 'utf8');
+  check(
+    /chosen !== null && !chosen\.has\(calendar\.id\)/.test(seam),
+    'the seam drops calendars outside the choice before listing events'
+  );
+}
+
 console.log('\n6. the per-turn context carries it as its own section');
 {
   const { db } = freshDb();
@@ -547,6 +605,7 @@ const STUBS = new Map([
     const c = () => globalThis.__CAL__;
     export const calendarModuleAvailable = () => { c().calls.push('available'); return c().module; };
     export const calendarAccess = async () => { c().calls.push('check'); return c().access; };
+    export const listEventCalendars = async () => { c().calls.push('list'); return { ok: true, calendars: c().calendars ?? [] }; };
     export const requestCalendarAccess = async () => { c().calls.push('request'); return c().answer; };
   \`)],
 ]);
@@ -602,6 +661,39 @@ export async function resolve(specifier, context, next) {
   check(granting.result[0] === false && !cal.calls.includes('check') && getCalendarContextOn(db) === false,
     'back OFF: stored off, and the checks stop');
   granting.unmount();
+
+  // The per-calendar choice (round 4 K1).
+  const { useCalendarChoice, nextCalendarChoice } = await import('../src/hooks/use-calendar-setting.ts');
+  const cals = [
+    { id: 'a', title: 'Home', account: 'iCloud' },
+    { id: 'b', title: 'Work', account: 'Google' },
+    { id: 'c', title: 'Family', account: 'iCloud' },
+  ];
+  check(JSON.stringify(nextCalendarChoice(cals, null, 'b', false)) === '["a","c"]', 'turning one off from "all" stores the rest');
+  check(nextCalendarChoice(cals, ['a', 'c'], 'b', true) === null, 'turning the last one back on stores null (every calendar)');
+  check(JSON.stringify(nextCalendarChoice(cals, ['a'], 'a', false)) === '["a"]', 'the last calendar on cannot be turned off');
+  check(JSON.stringify(nextCalendarChoice(cals, ['a', 'gone'], 'c', true)) === '["a","c"]', 'an id no longer on the phone is dropped');
+
+  cal.calls = [];
+  cal.calendars = cals;
+  const hidden = renderHook(() => useCalendarChoice(false, null));
+  await tick();
+  check(hidden.result[0] === null && !cal.calls.includes('list'), 'switch OFF: the calendars are not listed');
+  hidden.unmount();
+  const denied = renderHook(() => useCalendarChoice(true, 'denied'));
+  await tick();
+  check(denied.result[0] === null && !cal.calls.includes('list'), 'ON without access: not listed either');
+  denied.unmount();
+  setCalendarChoice(db, null);
+  const picker = renderHook(() => useCalendarChoice(true, 'granted'));
+  await tick();
+  await tick();
+  check(picker.result[0]?.length === 3 && picker.result[1] === null, 'ON and granted: listed, every one seen');
+  picker.result[2]('b', false);
+  await tick();
+  check(JSON.stringify(getCalendarChoice(db)) === '["a","c"]' && JSON.stringify(picker.result[1]) === '["a","c"]',
+    'a toggle is stored at once');
+  picker.unmount();
   delete globalThis.__CAL__;
 }
 

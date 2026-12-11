@@ -27,6 +27,12 @@
  * events, and the native requester maps it to `denied`, which is what it is
  * for ARC's purpose.
  *
+ * ## Which calendars (2026-12-11, round 4 K1)
+ *
+ * {@link listEventCalendars} names the phone's event calendars for the picker in
+ * Settings › Coach, and {@link readCalendarEvents} takes the ids he chose (null
+ * is every calendar, the default). Both only check permission.
+ *
  * ## Plain shapes out
  *
  * The native event is a shared object whose getters reach into EventKit. Five
@@ -45,11 +51,19 @@ export type CalendarRead =
   | { ok: true; events: CalendarEventFact[] }
   | { ok: false; reason: 'no-access' | 'unavailable' | 'error' };
 
+/** One event calendar on the phone, for the picker: its id, its name, and its account. */
+export type CalendarSummary = { id: string; title: string; account: string | null };
+
+/** The phone's event calendars, or why there are none. */
+export type CalendarList =
+  | { ok: true; calendars: CalendarSummary[] }
+  | { ok: false; reason: 'no-access' | 'unavailable' | 'error' };
+
 /** A read that has not answered by now is abandoned, so a turn is never held up. */
 export const CALENDAR_READ_TIMEOUT_MS = 2_500;
 
 type PermissionResponse = { status?: string; granted?: boolean };
-type NativeCalendar = { id?: unknown; title?: unknown };
+type NativeCalendar = { id?: unknown; title?: unknown; source?: unknown };
 type NativeEvent = {
   title?: unknown;
   startDate?: unknown;
@@ -151,11 +165,54 @@ const iso = (value: unknown): string | null => {
   return raw !== null && !Number.isNaN(new Date(raw).getTime()) ? raw : null;
 };
 
+const accountOf = (source: unknown): string | null =>
+  source && typeof source === 'object' ? text((source as { name?: unknown }).name) : null;
+
 /**
- * Every event on every calendar overlapping `[start, end)`, as plain facts.
- * Checks permission first and never prompts. Never throws.
+ * The phone's event calendars, sorted by account then name. Checks permission
+ * first and never prompts. Never throws.
  */
-export async function readCalendarEvents(start: Date, end: Date): Promise<CalendarRead> {
+export async function listEventCalendars(): Promise<CalendarList> {
+  const mod = load();
+  if (!mod) return { ok: false, reason: 'unavailable' };
+  try {
+    return await withTimeout(
+      (async (): Promise<CalendarList> => {
+        if (accessOf(await mod.getCalendarPermissions(false)) !== 'granted') {
+          return { ok: false, reason: 'no-access' };
+        }
+        const calendars: CalendarSummary[] = [];
+        for (const calendar of await mod.getCalendars('event')) {
+          if (typeof calendar.id !== 'string') continue;
+          calendars.push({
+            id: calendar.id,
+            title: text(calendar.title) ?? 'Untitled',
+            account: accountOf(calendar.source),
+          });
+        }
+        calendars.sort(
+          (a, b) =>
+            (a.account ?? '').localeCompare(b.account ?? '') || a.title.localeCompare(b.title)
+        );
+        return { ok: true, calendars };
+      })(),
+      CALENDAR_READ_TIMEOUT_MS
+    );
+  } catch {
+    return { ok: false, reason: 'error' };
+  }
+}
+
+/**
+ * Every event overlapping `[start, end)` on the chosen calendars (`only`: ids;
+ * null is every calendar), as plain facts. Checks permission first and never
+ * prompts. Never throws.
+ */
+export async function readCalendarEvents(
+  start: Date,
+  end: Date,
+  only: readonly string[] | null = null
+): Promise<CalendarRead> {
   const mod = load();
   if (!mod) return { ok: false, reason: 'unavailable' };
   try {
@@ -164,11 +221,16 @@ export async function readCalendarEvents(start: Date, end: Date): Promise<Calend
         if (accessOf(await mod.getCalendarPermissions(false)) !== 'granted') {
           return { ok: false, reason: 'no-access' };
         }
-        // Every event calendar, by id — passed explicitly, because an empty id
-        // list reaches EventKit as an empty calendar set rather than "all".
+        // The chosen event calendars (every one when `only` is null), by id —
+        // passed explicitly, because an empty id list reaches EventKit as an
+        // empty calendar set rather than "all". A chosen id no longer on the
+        // phone is simply absent.
+        const chosen = only === null ? null : new Set(only);
         const names = new Map<string, string | null>();
         for (const calendar of await mod.getCalendars('event')) {
-          if (typeof calendar.id === 'string') names.set(calendar.id, text(calendar.title));
+          if (typeof calendar.id !== 'string') continue;
+          if (chosen !== null && !chosen.has(calendar.id)) continue;
+          names.set(calendar.id, text(calendar.title));
         }
         if (names.size === 0) return { ok: true, events: [] };
         const raw = await mod.listEvents([...names.keys()], start, end);

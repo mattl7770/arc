@@ -9969,7 +9969,7 @@ console.log('\n42. Calendar context — the Settings › Coach switch, off until
     '>Calendar<',
     'The next 7 days, so the Coach can plan around them · read-only',
     'aria-label="Calendar"',
-    'Every calendar on this phone.',
+    'Every calendar on this phone unless you choose fewer.',
     'never its notes, attendees or links',
     'ARC never writes to your calendar or keeps a copy of it; a Coach reply that mentions an event is saved like any reply.',
   ]);
@@ -10019,6 +10019,31 @@ console.log('\n42. Calendar context — the Settings › Coach switch, off until
   ]) {
     refute(`calendar-setting (${name})`, html, ['pine', 'accent']);
   }
+
+  // Round 4 K1: the per-calendar choice, under the switch while on and granted.
+  const cals = [
+    { id: 'a', title: 'Home', account: 'iCloud' },
+    { id: 'b', title: 'Work', account: 'Google' },
+  ];
+  const picker = render('calendar-setting (picker)', CalendarSetting, {}, {
+    on: true, access: 'granted', onChange: noop, calendars: cals, chosen: ['a'], onToggleCalendar: noop,
+  });
+  expect('calendar-setting (picker)', picker, [
+    'Calendars the Coach sees', '>Home<', '>iCloud<', '>Work<', '>Google<',
+    'aria-label="Coach sees Home"', 'aria-label="Coach sees Work"',
+    'Only the calendars switched on above.',
+  ]);
+  const homeSwitch = picker?.match(/<input[^>]*aria-label="Coach sees Home"[^>]*>/)?.[0] ?? '';
+  const workSwitch = picker?.match(/<input[^>]*aria-label="Coach sees Work"[^>]*>/)?.[0] ?? '';
+  /\schecked(=|\s|>)/.test(homeSwitch) && /\sdisabled(=|\s|>)/.test(homeSwitch) &&
+  !/\schecked(=|\s|>)/.test(workSwitch)
+    ? ok('calendar-setting: the chosen calendar is on, the other off, and the last one on cannot be turned off')
+    : bad('calendar-setting: picker switch states', `${homeSwitch} | ${workSwitch}`);
+  const offPicker = render('calendar-setting (off, chosen)', CalendarSetting, {}, {
+    on: false, access: null, onChange: noop, calendars: cals, chosen: ['a'],
+  });
+  refute('calendar-setting (off, chosen)', offPicker, ['Calendars the Coach sees']);
+  expect('calendar-setting (off, chosen)', offPicker, ['Only the calendars you chose.']);
 }
 
 console.log('\n43. Coach proposals and the model-voiced brief — Home’s Coach card and the thread record');

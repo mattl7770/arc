@@ -18,7 +18,7 @@ import {
   USAGE_LEVEL_LABELS,
   type UsageResolution,
 } from '@/lib/ai/usage-policy';
-import { useCalendarSetting } from '@/hooks/use-calendar-setting';
+import { useCalendarChoice, useCalendarSetting } from '@/hooks/use-calendar-setting';
 import { getDb } from '@/lib/db/client';
 import {
   getSaveLogsAtOnce,
@@ -99,7 +99,8 @@ import { syncReminderNotifications } from '@/lib/notifications/reminders';
  * (src/components/coach/calendar-setting.tsx carries the sentences). While it
  * is OFF, nothing asks iOS anything — not even the permission check; the screen
  * only looks at whether this build carries the module at all
- * (src/hooks/use-calendar-setting.ts).
+ * (src/hooks/use-calendar-setting.ts). Under it, while ON and granted, a
+ * switch per calendar (round 4 K1): every one is seen until he turns one off.
  *
  * ## Save simple logs at once (2026-10-21, docs/decisions.md "Simple logs save
  * at once, with Undo")
@@ -246,6 +247,7 @@ export default function SettingsCoachScreen() {
   const canSave = draft.trim().length > 0;
   const [nudges, saveNudges] = useNudgeSettings();
   const [calendarOn, calendarAccessNow, changeCalendar] = useCalendarSetting();
+  const [calendars, calendarChoice, toggleCalendar] = useCalendarChoice(calendarOn, calendarAccessNow);
   const [saveAtOnce, setSaveAtOnce] = useState(() => getSaveLogsAtOnce(getDb()));
   const router = useRouter();
   const spend = useSpendGlance();
@@ -445,7 +447,14 @@ export default function SettingsCoachScreen() {
             off until he turns it on. Beside Web search: both are inputs to
             the Coach's own call. */}
         <View className="mt-4">
-          <CalendarSetting on={calendarOn} access={calendarAccessNow} onChange={changeCalendar} />
+          <CalendarSetting
+            on={calendarOn}
+            access={calendarAccessNow}
+            onChange={changeCalendar}
+            calendars={calendars}
+            chosen={calendarChoice}
+            onToggleCalendar={toggleCalendar}
+          />
         </View>
 
         {/* Save simple logs at once (2026-10-21): on by the owner's answer. A
