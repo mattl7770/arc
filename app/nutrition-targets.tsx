@@ -142,7 +142,7 @@ const DIRECTION_LABEL: Record<GoalDirection, string> = {
 
 const DIRECTION_EFFECT: Record<GoalDirection, string> = {
   cut: 'Home reads a day under target as the point, and a day over it as a miss.',
-  maintain: 'Home reads over and under target as equally off — the symmetric bands.',
+  maintain: 'Home reads over and under target as equally off (symmetric bands).',
   gain: 'Home reads a day over target as the point, up to +50%, and a day under it as a miss.',
 };
 
@@ -198,9 +198,9 @@ export default function NutritionTargetsScreen() {
   const canSave = numbersValid && kcalValid && anySet;
 
   const problem = !numbersValid
-    ? 'Positive numbers only — blank a field to drop that target.'
+    ? 'Positive numbers only. Blank a field to drop that target.'
     : !kcalValid
-      ? 'A kcal target has to be above zero — blank it to drop it.'
+      ? 'A kcal target has to be above zero. Blank it to drop it.'
       : !anySet
         ? 'Set at least one target (any subset works).'
         : null;
@@ -238,7 +238,7 @@ export default function NutritionTargetsScreen() {
             </Text>
           ) : (
             <Text className="font-serif text-[13px] leading-5 text-ink-secondary">
-              No targets yet — the Today card shows plain totals until you set some.
+              No targets yet. The Today card shows plain totals until you set some.
             </Text>
           )}
         </Block>

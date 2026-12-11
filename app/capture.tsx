@@ -45,7 +45,7 @@ type CaptureConfig = {
 const CONFIGS: Record<string, CaptureConfig> = {
   supplement: {
     captureType: 'supplement',
-    title: 'Log Supplement',
+    title: 'Log supplement',
     quickLabel: 'From your stack',
     quick: [
       { name: 'Creatine', detail: '5 g' },
@@ -63,7 +63,7 @@ const CONFIGS: Record<string, CaptureConfig> = {
   },
   therapy: {
     captureType: 'therapy',
-    title: 'Log Therapy',
+    title: 'Log therapy',
     quickLabel: 'Recent',
     quick: [
       { name: 'Sauna', detail: '20 min · 82°C' },

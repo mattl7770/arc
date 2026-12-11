@@ -221,7 +221,7 @@ export default function FoodNewScreen() {
           <StackHeader title="Edit food" />
         </View>
         <Text className="mt-6 font-serif text-[14px] leading-6 text-ink-secondary">
-          This food is gone — it may have been deleted.
+          This food is gone. It may have been deleted.
         </Text>
       </Screen>
     );
@@ -271,7 +271,7 @@ function FoodEntryForm({
   const chooseBasis = (next: FoodForm['entryBasis']) => {
     const switched = switchEntryBasis(form, next, editing ? { food: editing } : undefined);
     if (switched === null) {
-      setRefusal(`Fill in the serving ${unit} first — the figures are converted by it.`);
+      setRefusal(`Fill in the serving ${unit} first. The figures are converted by it.`);
       return;
     }
     setRefusal(null);
@@ -337,7 +337,7 @@ function FoodEntryForm({
       if (controller.signal.aborted) return;
       setDescribeProblem(
         error instanceof MealEstimationUnavailableError
-          ? 'Describing a food needs a model key — the same one the Coach uses.'
+          ? 'Describing a food needs a model key, the same one the Coach uses.'
           : 'Couldn’t reach the model. Check your connection, or fill the fields in below by hand.'
       );
     } finally {
@@ -374,7 +374,7 @@ function FoodEntryForm({
         // re-read may have healed it meanwhile, and the form's figures would
         // put the stale ones back (updateFood).
         if (!updateFood(getDb(), editing.id, result.food, editing)) {
-          setRefusal('This food changed while you were editing — reopen it.');
+          setRefusal('This food changed while you were editing. Reopen it.');
           return;
         }
       } else createFood(getDb(), result.food);
@@ -454,7 +454,7 @@ function FoodEntryForm({
             /* The honest offline/unconfigured state: a sentence, and what still
                works. Never a field that looks live and answers nothing. */
             <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-secondary">
-              Describing a food needs a model key — the same one the Coach uses. Add one in the
+              Describing a food needs a model key, the same one the Coach uses. Add one in the
               Coach tab; everything below works without it.
             </Text>
           )}
@@ -468,7 +468,7 @@ function FoodEntryForm({
                inferred numbers, they are editable, and the row will carry the
                mark. The future tense is deliberate — nothing has been written. */
             <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-muted">
-              Estimated by the model — check the numbers below. Nothing is saved until you tap Save
+              Estimated by the model. Check the numbers below. Nothing is saved until you tap Save
               food, and the entry will be marked as an estimate in your catalog.
             </Text>
           ) : null}

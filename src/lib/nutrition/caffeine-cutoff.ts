@@ -191,5 +191,5 @@ export function caffeineWarningMessage(w: CaffeineWarning): string {
  * (18:00) — your rule: none within 6 h*.
  */
 export function caffeineCardNote(w: CaffeineWarning): string {
-  return `about ${Math.round(w.mg)} mg caffeine, ${whenWords(w)} — your rule: none within ${w.ruleHours} h`;
+  return `about ${Math.round(w.mg)} mg caffeine, ${whenWords(w)}. Your rule: none within ${w.ruleHours} h`;
 }

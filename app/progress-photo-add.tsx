@@ -119,7 +119,7 @@ export default function ProgressPhotoAddScreen() {
       setPhase({
         kind: 'error',
         message:
-          'Choosing photos needs the next app build — the photo-library module isn’t in this one yet.',
+          'Choosing photos needs the next app build. The photo-library module isn’t in this one yet.',
       });
       return;
     }
@@ -205,7 +205,7 @@ export default function ProgressPhotoAddScreen() {
       setPhase({
         kind: 'error',
         message:
-          'Couldn’t save those photos, so none of them were saved. Nothing was half-written — try again.',
+          'Couldn’t save those photos, so none of them were saved. Nothing was half-written. Try again.',
       });
     }
   };
@@ -221,7 +221,7 @@ export default function ProgressPhotoAddScreen() {
           <Block device="well">
             <SectionLabel label="From your library" />
             <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
-              Pick up to {BATCH_LIMIT} at once — a whole backfill is fine. ARC reads each photo’s
+              Pick up to {BATCH_LIMIT} at once. A whole backfill is fine. ARC reads each photo’s
               own date out of it, keeps a working copy at {WORKING_COPY_EDGE} px, and leaves your
               originals in Photos.
             </Text>
@@ -240,7 +240,7 @@ export default function ProgressPhotoAddScreen() {
             <Block device="margin">
               <Text className="font-serif text-[13px] leading-5 text-ink-muted">
                 Nothing is saved until you review each one. Photos with no date inside them come
-                through blank — set the day they were actually taken, not today.
+                through blank. Set the day they were actually taken, not today.
               </Text>
             </Block>
           </View>
@@ -329,7 +329,7 @@ export default function ProgressPhotoAddScreen() {
                               ? 'from the photo'
                               : draft.dateOrigin === 'asset'
                                 ? 'from the file'
-                                : 'no date in this photo — set it'}
+                                : 'no date in this photo: set it'}
                           </Text>
                         </View>
                         <Pressable
@@ -398,7 +398,7 @@ export default function ProgressPhotoAddScreen() {
 
                       {draft.duplicate ? (
                         <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-secondary">
-                          Already in the gallery — left out by default.
+                          Already in the gallery. Left out by default.
                         </Text>
                       ) : null}
                       {draft.important ? (
@@ -419,7 +419,7 @@ export default function ProgressPhotoAddScreen() {
             {reIncludedDuplicates.length > 0
               ? `${reIncludedDuplicates.length === 1 ? 'One photo is' : `${reIncludedDuplicates.length} photos are`} already in the gallery. ARC keeps one copy of each, so untick ${reIncludedDuplicates.length === 1 ? 'it' : 'them'} to save the rest.`
               : undated.length > 0
-                ? `${undated.length} ${undated.length === 1 ? 'photo has' : 'photos have'} no usable date yet. Set each one to the day it was taken — a photo filed under the wrong day is worse than one not filed.`
+                ? `${undated.length} ${undated.length === 1 ? 'photo has' : 'photos have'} no usable date yet. Set each one to the day it was taken. A photo filed under the wrong day is worse than one not filed.`
                 : included.length === 0
                   ? 'Nothing selected. Tick at least one photo to import.'
                   : `On save: ${included.length} ${included.length === 1 ? 'photo is' : 'photos are'} copied into ARC at their own dates. Your originals stay in Photos.`}

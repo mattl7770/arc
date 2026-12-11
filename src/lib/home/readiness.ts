@@ -427,7 +427,7 @@ export function proteinLevel(ratio: number): SignalLevel {
  *
  * **Before the first anchor there is no grade.** The denominator would be zero
  * and a verdict built on it would be invented; the pillar says so in words
- * instead (`nothing expected yet — the pace clock starts at 10:00`). That is the
+ * instead (`nothing expected yet. The pace clock starts at 10:00`). That is the
  * same refusal the Eat tab's own hero makes (src/lib/nutrition/remaining.ts).
  *
  * **The curve is an assumption and the note always names it.** It assumes a
@@ -638,7 +638,7 @@ export function nutritionVerdict(inputs: NutritionInputs): { level: SignalLevel;
   if (expected <= 0) {
     return {
       level: 'unknown',
-      note: `nothing expected yet — the pace clock starts at ${PACE_ANCHORS[0].at}`,
+      note: `nothing expected yet. The pace clock starts at ${PACE_ANCHORS[0].at}`,
     };
   }
 
@@ -1139,7 +1139,7 @@ export function deriveReadiness(
     // "no readings have arrived" while the metrics strip below is simultaneously
     // showing the number that did (00-design-spec §5: the copy must never deny
     // data the screen is displaying).
-    detail = 'Readings arriving — building your baseline.';
+    detail = 'Readings arriving. Building your baseline.';
   } else if (link === 'unsupported') {
     // Runtime-derived, so it is true whenever it renders — but after the owner's
     // 2026-08-25 rebuild it should no longer render on his phone. Pointing at
@@ -1147,12 +1147,12 @@ export function deriveReadiness(
     // nothing from: the switch is there, the native module is not, so no amount
     // of vendor syncing into Apple Health can reach ARC.
     detail =
-      'Apple Health cannot be read in this build — the HealthKit module rides the next app build. Readings already in Apple Health will land then.';
+      'Apple Health cannot be read in this build. The HealthKit module comes with the next app build. Readings already in Apple Health will land then.';
   } else if (link === 'disconnected') {
     detail = 'Connect Apple Health in Settings.';
   } else {
     detail =
-      'Apple Health is connected but no readings have arrived. Check Settings → Privacy & Security → Health → ARC — iOS never tells apps whether read access was granted.';
+      'Apple Health is connected but no readings have arrived. Check Settings → Privacy & Security → Health → ARC. iOS never tells apps whether read access was granted.';
   }
 
   const readiness: Readiness = {

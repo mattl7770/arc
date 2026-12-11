@@ -450,7 +450,7 @@ export default function SettingsHealthScreen() {
                   : 'Not synced yet'}
               </Text>
               <Text className="mt-2 font-serif text-[11px] leading-4 text-ink-muted">
-                iOS doesn&rsquo;t tell apps whether read access was granted — if data looks missing,
+                iOS doesn&rsquo;t tell apps whether read access was granted. If data looks missing,
                 check Settings → Privacy &amp; Security → Health → ARC.
               </Text>
               {/* Writing IS knowable, so it gets stated rather than guessed. */}
@@ -702,15 +702,15 @@ export default function SettingsHealthScreen() {
         <View className="mt-4">
           <Block device="margin">
             <Text className="font-serif text-[11px] leading-4 text-ink-muted">
-              In — Apple Health to ARC. Out — ARC to Apple Health. Incoming data lands in the
+              In: Apple Health to ARC. Out: ARC to Apple Health. Incoming data lands in the
               on-device database and shows up in Data → Wearables, the weight trend and Home&rsquo;s
               readiness.
             </Text>
             <Text className="mt-2 font-serif text-[11px] leading-4 text-ink-muted">
-              Nothing else is written — no workouts, no meals, no sleep. ARC publishes weight, body
+              Nothing else is written: no workouts, no meals, no sleep. ARC publishes weight, body
               fat and waist from the moment you connect, and water from the first sync after it was
               added; anything recorded before that stays in ARC only. Editing or deleting a weight,
-              body-fat or waist entry here does not change the copy already in Apple Health — remove
+              body-fat or waist entry here does not change the copy already in Apple Health. Remove
               that in the Health app. A measurement that arrived from Apple Health is marked as such
               and is never sent back.
             </Text>
@@ -731,7 +731,7 @@ export default function SettingsHealthScreen() {
               A glass you log here is written to Apple Health as soon as you log it, and undoing or
               correcting it here changes it there too. Apple Health sends back one total per day
               with ARC&rsquo;s own glasses left out, so none is counted twice. A glass tapped on the
-              watch and typed here is two glasses — log it in one place. A doubled day is fixed in
+              watch and typed here is two glasses. Log it in one place. A doubled day is fixed in
               Data → Water.
             </Text>
           </Block>
@@ -785,8 +785,8 @@ export default function SettingsHealthScreen() {
         <View className="mt-4">
           <Block device="margin">
             <Text className="font-serif text-[11px] leading-4 text-ink-muted">
-              Sends — Garmin Connect writes it to Apple Health, so ARC can read it. Never — it stays
-              in Garmin Connect, and a later sync will not bring it. Unverified — Garmin publishes
+              Sends: Garmin Connect writes it to Apple Health, so ARC can read it. Never: it stays
+              in Garmin Connect, and a later sync will not bring it. Unverified: Garmin publishes
               no answer either way and this has not been checked against a device.
             </Text>
             {GARMIN_ONLY_METRICS.map((metric) => (

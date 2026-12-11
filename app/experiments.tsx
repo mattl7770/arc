@@ -177,7 +177,7 @@ export default function ExperimentsScreen() {
                 No experiments yet
               </Text>
               <Text className="mt-1.5 font-serif text-[13px] leading-5 text-ink-secondary">
-                An experiment is one deliberate change tested against your own data — &ldquo;does
+                An experiment is one deliberate change tested against your own data, like &ldquo;does
                 400 mg magnesium at night lift my HRV?&rdquo; Ask the Coach to design one.
               </Text>
             </Block>

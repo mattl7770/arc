@@ -184,6 +184,6 @@ export function alcoholLastNightLine(fact: DayAlcohol | null): string | null {
  */
 export function nightOutPrompt(input: DrinksInput): string {
   const n = clampDrinks(input.count);
-  if (n === 0) return 'Night out tonight — not drinking.';
-  return `Night out tonight — ${drinksPhrase(n)} (${drinkSpec(input.kind).display.toLowerCase()}) so far.`;
+  if (n === 0) return 'Night out tonight: not drinking.';
+  return `Night out tonight: ${drinksPhrase(n)} (${drinkSpec(input.kind).display.toLowerCase()}) so far.`;
 }

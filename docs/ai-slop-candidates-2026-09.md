@@ -842,3 +842,28 @@ The walk did not find these. The independent review of this branch did. The walk
 **Fixed 2026-09-15.** The line was also the confident candidate at §4 (`app/routine-edit.tsx:314`), so the same edit that cut the explainer removed the stale noun with it — nothing said "routine" left to fix separately. Pinned in `db/screens-render.test.mjs` (`routine-edit (new)`), refuting both the old sentence and the bare word.
 
 **Corrected 2026-09-23.** "Nothing said 'routine' left to fix" was true of the screens and false of the app. The Train hub's empty card is built in `src/lib/exercise/recommend.ts:145`, and it still said "Build a routine…". Fixed in §10.D.
+
+---
+
+## §12 — Round 4 walk (2026-12-11)
+
+Round 4 item C8 added a gate (`db/copy-style.mjs`, run by `db/coach-fidelity.test.mjs`) that fails on an em dash used as a sentence break, "not just X, it's Y", and stock openers and closers in any string under `app/` and `src/components/`. It started with **207** offenders on an allow-list. This walk emptied it. `db/copy-style-allowlist.json` now holds `"entries": []` and the check passes with nothing allowed.
+
+Same rule as every earlier walk: *never take a fact with the cut.* Each dash became a full stop, a comma, a colon or brackets. No number, unit, condition, route or consequence was dropped.
+
+**Counts.**
+- **207 allow-listed strings rewritten**, in 66 files under `app/` and `src/components/`.
+- **About 82 string sites in 32 `src/lib` files** that screens print: error messages (model-key gates, import failures, the restored-database line), Undo refusals, the estimate-queue status lines ("Estimate pending (offline)"), progression and recovery hints on Train, the reminder delivery receipts, the Apple Health publish and coverage notes, the self-review and doctor-pack prose, the combine consequence, the caffeine and night-out lines, and the export file's photo note.
+- **14 Title Case labels** set in sentence case: Log supplement, Log therapy, Log symptom, Edit/Add/Book appointment, Edit/Add screening, Version history (×2), Edit protocol (×2), New protocol, Suggested prompts.
+- **3 filler words** cut: "an honest preview" → "as a preview" (Settings › Coach), "every single turn" → "every turn" (Coach memory), "exactly where you left it" → "where you left it" (not-found screen).
+- **One rhetorical clause cut with no fact in it**: `recipe-folders` "Unfiled is a place, not a backlog — the book shows every recipe by default." is now "…unfiled. The book shows every recipe by default." The fact (the book shows every recipe) stays.
+- No hype words (seamless, unlock as hype, powerful, journey…) and no exclamation marks were found in user-facing strings. "Unlock" on the app lock and backup restore is the literal action and stays.
+
+**Left alone, on purpose.**
+- **Separator dashes in `src/lib`**, where a dash joins a label to its figures rather than breaking a sentence: the Home pillar notes ("Behind pace — 900 of ~1,200 expected by 14:00"), the status line (its own comment pins the punctuation), the confirmation-card titles in `src/lib/ai/domains/types.ts` ("Edit meal “Porridge” — …"), report row labels and the report document titles, the self-review row labels, "Alcohol last night — …". The check does not scan `src/lib`, and these read as data, not prose. A later pass can turn them into colons if the owner wants it.
+- **Everything the model reads**: tool descriptions, refusals written to the model ("Nothing would change — every field you sent…"), the calendar context block, prompts. The model's own replies are filtered at runtime by `src/lib/ai/plain-voice.ts`.
+- **`src/lib/health/coverage.ts` `use` strings**: no screen renders them (see §11). Its rendered notes were rewritten.
+- **"(owner call, 2026-08-25)"** in the Backups recovery-code note: odd in a user string, but it records a decision the owner made and is his to cut.
+- **A lone "—"** for a missing reading, which the check allows.
+
+**Tests updated to the new wording** (no assertion removed): `db/screens-render.test.mjs`, `db/nutrition-v2.test.mjs`, `db/foods.test.mjs`, `db/barcode.test.mjs`, `db/health-mapping.test.mjs`, `db/wearables.test.mjs`, `db/readiness.test.mjs`, `db/statuses.test.mjs`, `db/reports.test.mjs`.

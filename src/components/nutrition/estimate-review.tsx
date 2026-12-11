@@ -801,7 +801,7 @@ export function QuestionsPlate({
                     billed in full every time. */}
                 {isOther ? (
                   <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
-                    Applying asks the model again, in words only — the photo is not sent a second
+                    Applying asks the model again, in words only. The photo is not sent a second
                     time.
                   </Text>
                 ) : null}

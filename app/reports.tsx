@@ -317,7 +317,7 @@ export default function ReportsScreen() {
             onPress={() => router.push('/settings')}
             className="min-h-[44px] justify-center active:opacity-60">
             <Text className="font-serif text-[12.5px] leading-[18px] text-ink-secondary">
-              Raw data export — everything, as one JSON file — lives in Settings › Security &amp;
+              Raw data export (everything, as one JSON file) lives in Settings › Security &amp;
               data.
             </Text>
           </Pressable>

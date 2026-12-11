@@ -1935,8 +1935,8 @@ console.log('25b. the re-billing loop: a refused estimate is sent ONCE, not on e
       { kind: 'photo', file_name: fileName, width: 800, height: 600 }
     );
     const waiting = pendingEstimateStatuses(db, TODAY).get(mealId);
-    waiting && !waiting.parked && waiting.line === 'Estimate pending — offline'
-      ? ok('a fresh queued meal reads "Estimate pending — offline", as it always did')
+    waiting && !waiting.parked && waiting.line === 'Estimate pending (offline)'
+      ? ok('a fresh queued meal reads "Estimate pending (offline)", as it always did')
       : bad('fresh status', JSON.stringify(waiting));
 
     const estimators = failing(() => new ModelRequestError(401, 'authentication_error', 'bad key'));
@@ -1944,7 +1944,7 @@ console.log('25b. the re-billing loop: a refused estimate is sent ONCE, not on e
     const parked = pendingEstimateStatuses(db, TODAY).get(mealId);
     parked &&
     parked.parked &&
-    parked.line === 'Estimate paused — tap to retry or enter it' &&
+    parked.line === 'Estimate paused. Tap to retry or enter it' &&
     parked.sentence.startsWith('Anthropic did not accept the API key') &&
     parked.sentence.includes('is not sent again by itself') &&
     !/ModelRequestError|401|bad key/.test(parked.sentence)
@@ -1977,9 +1977,9 @@ console.log('25b. the re-billing loop: a refused estimate is sent ONCE, not on e
       ? ok('…keeps the meal (NULL, for him to fill in) and moves the photo onto it — nothing lost')
       : bad('enter by hand lost something', JSON.stringify({ meal, photo }));
     pendingEstimateStatus({ attempts: 0, last_error: 'no_key: MealEstimationUnavailableError: x' })
-      .line === 'Estimate pending — needs an API key' &&
+      .line === 'Estimate pending (needs an API key)' &&
     pendingEstimateStatus({ attempts: 2, last_error: 'server: ModelRequestError: 503' }).line ===
-      'Estimate pending — will retry'
+      'Estimate pending (will retry)'
       ? ok('waiting rows say what they wait for: a key, or a retry')
       : bad('waiting lines');
   }
@@ -5070,11 +5070,11 @@ console.log('60. the combine plan (pure), and the one Undo slot');
     : bad('combinedName');
   const sentence = combineConsequence(plan, 'Brunch');
   sentence ===
-  'On combine: these 3 become one meal, “Brunch”, at 08:00 — 300 kcal, so the day’s total does not change. Their items and photos move into it.'
+  'On combine: these 3 become one meal, “Brunch”, at 08:00, 300 kcal, so the day’s total does not change. Their items and photos move into it.'
     ? ok('the consequence names the name, the time and the energy, in future tense')
     : bad('consequence', sentence);
   combineConsequence({ ...plan, time: null, kcal: null }, 'Brunch').includes(
-    'with no time — no energy recorded'
+    'with no time, no energy recorded'
   )
     ? ok('…and says so when there is no time and no energy')
     : bad('consequence (empty)');
@@ -5315,7 +5315,7 @@ console.log(
   runUndo() === false &&
   currentUndo()?.refused === true &&
   currentUndo().refusal ===
-    'Could not split Coffee back into 2 meals — it has changed since they were combined.' &&
+    'Could not split Coffee back into 2 meals. It has changed since they were combined.' &&
   sameRows(everything(raw), edited)
     ? ok('a combine edited since: the Undo is refused, the row says so, nothing is written')
     : bad('stale combine offer', JSON.stringify(currentUndo()));
@@ -5328,7 +5328,7 @@ console.log(
   const drained = everything(raw);
   runUndo() === false &&
   currentUndo()?.refusal ===
-    `Could not put ${brunchItems[0].name} back — the meal has changed since.` &&
+    `Could not put ${brunchItems[0].name} back. The meal has changed since.` &&
   sameRows(everything(raw), drained)
     ? ok('an item’s Undo after a drained revision: refused, said on the row, nothing written')
     : bad('drained item offer', JSON.stringify(currentUndo()));
@@ -7142,7 +7142,7 @@ console.log('75. combine on a past day: the same rules, the Undo on that day, to
   history.includes('<CombineToggle') &&
   history.includes('<CombineFooter') &&
   history.includes('<CombineMark') &&
-  history.includes('Estimate pending — offline') &&
+  history.includes('Estimate pending (offline)') &&
   dayHook.includes('pendingEstimates: readPendingEstimates(db, date),')
     ? ok('History runs the Eat tab’s hook, toggle, foot and mark over the day in view')
     : bad('history combine wiring');
@@ -8210,7 +8210,7 @@ console.log('94. the join is the round-8 combine, said, and its Undo is exact');
     ? ok('never silently: “Added to Lunch · 12:20 · Undo”, on today’s list')
     : bad('offer words', JSON.stringify(offer));
   runUndo() && mealTables(db) === snapshot && currentUndo() === null
-    ? ok('Undo splits it back out — every row of meals, items and photos as it was logged')
+    ? ok('Undo splits it back out: every row of meals, items and photos as it was logged')
     : bad('undo not exact');
 
   // A meal timed LATER than the food: the EXISTING meal is still the one kept
@@ -8261,7 +8261,7 @@ console.log('94. the join is the round-8 combine, said, and its Undo is exact');
   const snap4 = mealTables(db4);
   runUndo() === false &&
   currentUndo()?.refused === true &&
-  currentUndo()?.refusal === 'Could not split Greek yogurt back out — Lunch has changed since.' &&
+  currentUndo()?.refusal === 'Could not split Greek yogurt back out: Lunch has changed since.' &&
   mealTables(db4) === snap4
     ? ok('a later add to the meal refuses the Undo, writes nothing, and says why')
     : bad('stale undo', JSON.stringify(currentUndo()));
@@ -9367,7 +9367,7 @@ console.log('101. item 72 — the Coach: its day context, and the log_recipe car
   const card = (args) =>
     tool.confirmSummary({ recipe_id: recipeId, servings: 1, ...args }, db, { now: at(15) });
   const shown = card({ time: '15:00' });
-  shown.endsWith(' · about 96 mg caffeine, 3 h before Push Day (18:00) — your rule: none within 6 h')
+  shown.endsWith(' · about 96 mg caffeine, 3 h before Push Day (18:00). Your rule: none within 6 h')
     ? ok('the log_recipe card carries one clause: about 96 mg, 3 h before Push Day, his rule')
     : bad('card', shown);
   card({}).includes('3 h before Push Day')
@@ -10242,7 +10242,7 @@ console.log('106. the queue while the user acts mid-drain (2026-10-21 review)');
     row.attempts === 1 && !isParked(row) && row.last_error.startsWith('rate_limited: ')
       ? ok('a 429 counts one attempt and waits out the backoff — it does not park')
       : bad('429 parked', JSON.stringify(row));
-    pendingEstimateStatus(row).line === 'Estimate pending — will retry'
+    pendingEstimateStatus(row).line === 'Estimate pending (will retry)'
       ? ok('…and the meal says it will retry, not that it is paused')
       : bad('429 line', pendingEstimateStatus(row).line);
     await at(t0 + 5_000);

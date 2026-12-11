@@ -1059,10 +1059,10 @@ export type WaterPublishFacts = {
  * it, and it is shown in exactly this state (`unaskedWriteIdentifiers`).
  */
 export const WATER_UNASKED_LINE =
-  'Not sent to Apple Health yet — tap Allow publishing in Settings › Apple Health';
+  'Not sent to Apple Health yet. Tap Allow publishing in Settings › Apple Health';
 /** Water was asked and refused. The fix is in iOS Settings, which that screen names. */
 export const WATER_REFUSED_LINE =
-  'Apple Health is refusing water from ARC — see Settings › Apple Health';
+  'Apple Health is refusing water from ARC. See Settings › Apple Health';
 
 /**
  * The one line the water screen shows while a glass logged there cannot reach

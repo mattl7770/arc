@@ -125,7 +125,7 @@ export default function ReportViewScreen() {
     try {
       const written = await writeReportFile(data, shownRead);
       if (written.outcome.status === 'unavailable') {
-        if (mountedRef.current) setNote('No file system on this runtime — nothing was written.');
+        if (mountedRef.current) setNote('No file system on this runtime. Nothing was written.');
         return;
       }
       if (written.outcome.status === 'failed') {
@@ -241,7 +241,7 @@ export default function ReportViewScreen() {
         <View className="mt-4">
           <Block device="margin">
             <Text className="font-serif text-[12.5px] leading-[18px] text-ink-secondary">
-              Missing from your profile: {profileGap}. The pack still generates — those lines print
+              Missing from your profile: {profileGap}. The pack still generates. Those lines print
               as recorded blanks rather than guesses. Settings › Profile fills them in.
             </Text>
           </Block>

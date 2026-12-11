@@ -92,7 +92,7 @@ export default function SettingsProfileScreen() {
 
   const save = () => {
     if (!dayStartOk) {
-      setError('That day start isn’t a 24-hour clock time — use HH:MM, e.g. 04:00.');
+      setError('That day start isn’t a 24-hour clock time. Use HH:MM, e.g. 04:00.');
       return;
     }
     try {
@@ -107,7 +107,7 @@ export default function SettingsProfileScreen() {
       router.back();
     } catch {
       // The DB CHECK on date_of_birth is the realistic failure here.
-      setError('That date of birth isn’t valid — use YYYY-MM-DD, e.g. 1990-04-15.');
+      setError('That date of birth isn’t valid. Use YYYY-MM-DD, e.g. 1990-04-15.');
     }
   };
 

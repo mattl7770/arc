@@ -192,7 +192,7 @@ export default function ProgressPhotoDetailScreen() {
               Image not on this phone.
             </Text>
             <Text className="mt-2 text-center font-serif text-[12px] leading-5 text-ink-muted">
-              The record survived — its date, pose, note and any readings — but the file didn’t come
+              The record survived (its date, pose, note and any readings), but the file didn’t come
               across. Nothing here was deleted.
             </Text>
           </View>
@@ -315,7 +315,7 @@ export default function ProgressPhotoDetailScreen() {
               : photo.original_file_name
                 ? 'A full-size original was kept for this one, but that file isn’t on this phone either.'
                 : photo.is_important === 1
-                  ? 'Flagged — but only the working copy is kept. ARC can only take a full-size copy at the moment a photo is imported; it can’t fetch one back out of Photos.'
+                  ? 'Flagged, but only the working copy is kept. ARC can only take a full-size copy at the moment a photo is imported; it can’t fetch one back out of Photos.'
                   : 'Marks the photo. A full-size copy can only be kept at import time, so flagging one later keeps the working copy alone.'}
           </Text>
         </Block>
@@ -364,8 +364,8 @@ export default function ProgressPhotoDetailScreen() {
                 const pairLabel = otherId
                   ? other
                     ? analysis.photo_id === photo.id
-                      ? `Compared with ${formatPhotoDate(other.taken_on)} — this photo is the earlier one.`
-                      : `Compared with ${formatPhotoDate(other.taken_on)} — this photo is the later one.`
+                      ? `Compared with ${formatPhotoDate(other.taken_on)}. This photo is the earlier one.`
+                      : `Compared with ${formatPhotoDate(other.taken_on)}. This photo is the later one.`
                     : 'A comparison; the other photo could not be loaded.'
                   : undefined;
                 return (

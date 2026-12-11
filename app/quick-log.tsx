@@ -90,12 +90,12 @@ export default function QuickLogScreen() {
         setReceipt({ said: metric ? `Logged ${label}.` : 'Logged.', undo: { feedId, label } });
       } else if (action.kind === 'note') {
         logNote(db, date, action.text);
-        setReceipt({ said: 'Saved as a note — that number is outside what the record takes.' });
+        setReceipt({ said: 'Saved as a note. That number is outside what the record takes.' });
       } else {
         // Food with no model key: kept, not dropped.
         logNote(db, date, action.description);
         setReceipt({
-          said: 'Saved as a note. Estimating food needs a model key — add one in the Coach tab.',
+          said: 'Saved as a note. Estimating food needs a model key. Add one in the Coach tab.',
         });
       }
       setText('');
@@ -114,7 +114,7 @@ export default function QuickLogScreen() {
       // Null when it is already gone (removed from the Log tab meanwhile).
       const removed = removeLogCapture(getDb(), undo.feedId);
       setReceipt({
-        said: removed ? `Undone — ${undo.label} is off the record.` : 'That entry is already gone.',
+        said: removed ? `Undone: ${undo.label} is off the record.` : 'That entry is already gone.',
       });
     } catch (error) {
       console.warn('[quick-log] undo failed', error);

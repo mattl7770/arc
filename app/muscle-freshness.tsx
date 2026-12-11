@@ -133,11 +133,11 @@ export default function MuscleFreshnessScreen() {
       </View>
 
       <Text className="mt-4 font-serif text-[12px] leading-5 text-ink-muted">
-        Freshness decays with every hard set and recovers on each muscle&rsquo;s own timescale —
-        large muscles take ~72 h, small ones ~36 h. 100 means fully recovered. A value set by hand
+        Freshness decays with every hard set and recovers on each muscle&rsquo;s own timescale.
+        Large muscles take ~72 h, small ones ~36 h. 100 means fully recovered. A value set by hand
         recovers from that moment on the same clock, and the next logged set takes it back down. A
         muscle marked <Text className="font-semibold">part inferred</Text> also carries load ARC
-        read off an Apple Health workout — a run, a walk, a ride — rather than off sets you typed.
+        read off an Apple Health workout (a run, a walk, a ride) rather than off sets you typed.
       </Text>
     </Screen>
   );

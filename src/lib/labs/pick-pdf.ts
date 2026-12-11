@@ -37,7 +37,7 @@ export type PickedPdf = {
 /** Thrown when the native picker isn't reachable in this build. */
 export class PdfPickerUnavailableError extends Error {
   constructor() {
-    super('Picking a file needs a native build — this preview can’t open the file picker.');
+    super('Picking a file needs a native build. This preview can’t open the file picker.');
     this.name = 'PdfPickerUnavailableError';
   }
 }

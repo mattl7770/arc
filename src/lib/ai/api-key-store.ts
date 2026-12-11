@@ -44,7 +44,7 @@ const KEYCHAIN_WEB_SEARCH = 'arc.coach.web_search';
 
 /** The one line shown when the API refuses the search tool on this key. */
 export const WEB_SEARCH_UNAVAILABLE_LINE =
-  "Web search isn't available on this API key — answering without it. Settings › Coach › Web search.";
+  "Web search isn't available on this API key. Answering without it. Settings › Coach › Web search.";
 
 /** The slice of expo-secure-store this module uses. */
 type SecureStoreModule = {

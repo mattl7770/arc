@@ -149,7 +149,7 @@ import { daysBetween } from '@/lib/screenings/format';
  * | --- | --- |
  * | Never logged any water | "No water logged yet." + the stamp with the quick amounts |
  * | A day inside the record with none | the row reads "Nothing logged" and an em-dash |
- * | Under a week on record | "Only N days on record — too little to read as a trend." |
+ * | Under a week on record | "Only N days on record. Too little to read as a trend." |
  *
  * A day with nothing logged and a day with a small amount are different facts,
  * so `entries === 0` — never `ml === 0` — is what selects the empty (a capture
@@ -465,7 +465,7 @@ export default function WaterScreen() {
   } else if (!logged) {
     verdict = `Nothing was logged on ${shortDate(day)}.`;
   } else if (daysInWindow < TREND_FLOOR) {
-    verdict = `Only ${plural(daysInWindow, 'day')} on record — too little to read as a trend.`;
+    verdict = `Only ${plural(daysInWindow, 'day')} on record. Too little to read as a trend.`;
   }
 
   const newestFirst = [...days].reverse();
@@ -654,7 +654,7 @@ export default function WaterScreen() {
                             bucket is the exception. */}
                         {entry.editable ? null : (
                           <Text className="mt-0.5 font-serif text-[11px] leading-4 text-ink-muted">
-                            {`From ${entry.source} — edit it there.`}
+                            {`From ${entry.source}. Edit it there.`}
                           </Text>
                         )}
                       </View>
@@ -853,7 +853,7 @@ export default function WaterScreen() {
                 {/* No goal is an authored state, not a zero and not a guess. */}
                 {targetMl === null ? (
                   <Text className="mt-0.5 font-serif text-[11px] leading-4 text-ink-muted">
-                    None set — totals show without a target.
+                    None set. Totals show without a target.
                   </Text>
                 ) : null}
               </View>

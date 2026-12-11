@@ -131,7 +131,7 @@ export function assembleBodyOver(
         label: spec.label,
         value: toDisplay(display, latest),
         unit: display?.unit ?? null,
-        note: `Latest of ${plural(series.length, 'reading')} — too few to state a change over this window.`,
+        note: `Latest of ${plural(series.length, 'reading')}. Too few to state a change over this window.`,
       });
       continue;
     }
@@ -155,7 +155,7 @@ export function assembleBodyOver(
     figures,
     method:
       `Each figure is the average of the last ${count(BODY_ENDPOINT_DAYS)} recorded days of the ` +
-      `window against the average of the first ${count(BODY_ENDPOINT_DAYS)} — single readings at ` +
+      `window against the average of the first ${count(BODY_ENDPOINT_DAYS)}. Single readings at ` +
       'each end are noise, not a trend.',
   };
 }

@@ -249,8 +249,8 @@ const MEDIA_DIRECTORIES: { directory: string; sources: [string, string][]; note:
       ['progress_photos', 'original_file_name'],
     ],
     note:
-      'Body-progress photographs. Every row is here — dates, poses, notes and saved AI ' +
-      'readings — but the JPEGs are files on the phone and are not in this file. Your ' +
+      'Body-progress photographs. Every row is here (dates, poses, notes and saved AI ' +
+      'readings), but the JPEGs are files on the phone and are not in this file. Your ' +
       'originals are in the iOS Photos app.',
   },
   {

@@ -165,7 +165,7 @@ export function pendingEstimateStatus(
     return {
       parked: true,
       code,
-      line: 'Estimate paused — tap to retry or enter it',
+      line: 'Estimate paused. Tap to retry or enter it',
       sentence: `${parkedSentence(code)} It is kept here, with what you sent, and is not sent again by itself.`,
     };
   }
@@ -173,7 +173,7 @@ export function pendingEstimateStatus(
     return {
       parked: false,
       code,
-      line: 'Estimate pending — needs an API key',
+      line: 'Estimate pending (needs an API key)',
       sentence: 'Waiting for an API key. Add one in Settings › Coach and the estimate is made.',
     };
   }
@@ -181,14 +181,14 @@ export function pendingEstimateStatus(
     return {
       parked: false,
       code,
-      line: 'Estimate pending — will retry',
+      line: 'Estimate pending (will retry)',
       sentence: 'The last try did not finish. ARC tries again shortly, a few times at most.',
     };
   }
   return {
     parked: false,
     code,
-    line: 'Estimate pending — offline',
+    line: 'Estimate pending (offline)',
     sentence: 'Waiting for a connection. The estimate is made the next time ARC opens online.',
   };
 }

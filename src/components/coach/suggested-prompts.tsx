@@ -72,7 +72,7 @@ export function SuggestedPrompts({ onPick }: { onPick: (text: string) => void })
   return (
     <View>
       <Block device="plate">
-        <SectionLabel label="Suggested Prompts" />
+        <SectionLabel label="Suggested prompts" />
 
         <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
           {keySet ? LEDE_LIVE : LEDE_PREVIEW}

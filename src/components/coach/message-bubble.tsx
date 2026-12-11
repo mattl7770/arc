@@ -35,7 +35,7 @@ const OUTCOME_CHIP: Record<AiTurnOutcome, string | null> = {
  */
 const OUTCOME_LINE: Record<AiTurnOutcome, string | null> = {
   complete: null,
-  truncated: 'The Coach hit its length limit — this reply stops mid-thought.',
+  truncated: 'The Coach hit its length limit. This reply stops mid-thought.',
   tool_limit: 'The Coach ran out of steps before it finished this answer.',
   refused: 'The Coach declined to answer this.',
   failed: 'The turn stopped before it finished.',
@@ -416,7 +416,7 @@ export function MessageBubble({ message, onRetry, onUndo }: Props) {
             not a failure. */}
         {message.truncated && !message.streaming ? (
           <Text className="mt-1 text-xs text-ink-muted">
-            Reply cut short — ask the Coach to continue.
+            Reply cut short. Ask the Coach to continue.
           </Text>
         ) : null}
 
@@ -447,7 +447,7 @@ export function MessageBubble({ message, onRetry, onUndo }: Props) {
               {writes.join(' · ')}
             </Text>
             {
-              '. Those changes are already in your record — only the reply is incomplete, so don’t log them again.'
+              '. Those changes are already in your record. Only the reply is incomplete, so don’t log them again.'
             }
           </Text>
         ) : null}

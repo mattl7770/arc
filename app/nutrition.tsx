@@ -604,7 +604,7 @@ function MealRowItem({
             </Text>
           ) : unrecorded ? (
             <Text className="mt-0.5 font-serif text-[13px] leading-5 text-ink-secondary">
-              Nothing recorded — tap to fill it in
+              Nothing recorded. Tap to fill it in
             </Text>
           ) : (
             <>
@@ -762,7 +762,7 @@ function TrendRow({
 
 /** "24 recipes · 3 cooked this month", or the authored empty. */
 function recipeDetail(kitchen: KitchenCounts): { text: string; mono: boolean } {
-  if (kitchen.recipes === 0) return { text: 'Empty — import your first recipe', mono: false };
+  if (kitchen.recipes === 0) return { text: 'Empty. Import your first recipe', mono: false };
   const book = `${kitchen.recipes} recipe${kitchen.recipes === 1 ? '' : 's'}`;
   if (kitchen.cookedRecently === 0) return { text: book, mono: true };
   return { text: `${book} · ${kitchen.cookedRecently} cooked this month`, mono: true };
@@ -1180,7 +1180,7 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
                   meal={meal}
                   estimateLine={
                     pendingEstimates.has(meal.id)
-                      ? (pendingEstimateLines[meal.id] ?? 'Estimate pending — offline')
+                      ? (pendingEstimateLines[meal.id] ?? 'Estimate pending (offline)')
                       : null
                   }
                   keyMicro={mealKeyMicros[meal.id] ?? null}

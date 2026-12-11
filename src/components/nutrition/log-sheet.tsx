@@ -169,7 +169,7 @@ function AddMealForm({ onSaved, date }: { onSaved: () => void; date: string }) {
   const problem = !timeValid
     ? 'Time reads as HH:MM, e.g. 12:30.'
     : !numbersValid
-      ? 'Numbers only — leave a field blank if you didn’t track it.'
+      ? 'Numbers only. Leave a field blank if you didn’t track it.'
       : null;
 
   const save = () => {

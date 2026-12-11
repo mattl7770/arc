@@ -71,7 +71,7 @@ export type RecipeImportShare =
  * out of reach here — so "soon" would be a promise of the wrong thing.
  */
 export const VIDEO_SHARE_MESSAGE =
-  'ARC can’t read a recipe out of a video — pulling frames from one needs a decoder that isn’t in this build. Paste the caption, or share a screenshot of the ingredient list instead.';
+  'ARC can’t read a recipe out of a video. Pulling frames from one needs a decoder that isn’t in this build. Paste the caption, or share a screenshot of the ingredient list instead.';
 
 /** The first http(s) URL inside a text blob ("check this out https://…"). */
 export function firstUrlIn(text: string): string | null {

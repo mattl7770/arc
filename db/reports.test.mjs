@@ -861,7 +861,7 @@ console.log('7. Render — verbatim figures, authored empties, tripwires, determ
   is(
     'Adherence over a period of only today: the rule, with no "check back tomorrow"',
     onlyToday.adherence.empty,
-    'This period holds only today, and adherence is scored on complete days — a two-hour-old day is not a day.'
+    'This period holds only today. Adherence is scored on complete days, and today is not complete yet.'
   );
 
   // Escaping: a protocol named with markup must not become markup.

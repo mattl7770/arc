@@ -66,7 +66,7 @@ const CHIP_ON = 'min-h-[44px] justify-center rounded-btn border border-ink bg-in
 const CATEGORIES: [MemoryCategory, string, string][] = [
   ['preference', 'Preference', 'How you like things done.'],
   ['constraint', 'Constraint', 'A limit or a reaction the Coach must work around.'],
-  ['context', 'Context', 'Stable background — who you are, what your life looks like.'],
+  ['context', 'Context', 'Stable background: who you are, what your life looks like.'],
   ['goal', 'Goal', 'What you are working toward.'],
 ];
 
@@ -124,7 +124,7 @@ export default function CoachMemoryScreen() {
           accessibilityLabel="The memory"
           value={content}
           onChangeText={setContent}
-          placeholder="One sentence that stays true — “Trains fasted before 9am”, “Magnesium citrate upsets my stomach”."
+          placeholder="One sentence that stays true, like “Trains fasted before 9am”, “Magnesium citrate upsets my stomach”."
           placeholderTextColor={palette.inkMuted}
           multiline
           textAlignVertical="top"
@@ -136,8 +136,8 @@ export default function CoachMemoryScreen() {
             at the moment the choice is live — anything longer than a line
             belongs in a Personal entry, which is retrieved instead of carried. */}
         <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
-          The Coach carries this in every single turn, so keep it to a line. Anything longer — a
-          surgery and what it still costs you, a full account of how you react to something — is a
+          The Coach carries this in every turn, so keep it to a line. Anything longer, like a
+          surgery and what it still costs you or a full account of how you react to something, is a
           Personal entry instead, and the Coach reads that back when it bears on what you asked.
         </Text>
       </View>
@@ -251,7 +251,7 @@ export default function CoachMemoryScreen() {
 
       <Text className="mt-7 font-serif text-[12px] leading-5 text-ink-muted">
         The Coach carries the {activeUsagePolicy().memoriesPerTurn} most recent memories into every
-        turn. Past that the oldest stop riding along — they stay on this list, and the Coach can
+        turn. Past that the oldest stop riding along. They stay on this list, and the Coach can
         still find them by searching.
       </Text>
     </Screen>

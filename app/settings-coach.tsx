@@ -279,10 +279,10 @@ export default function SettingsCoachScreen() {
             </View>
             <Text className="mt-1.5 font-serif text-[12px] leading-5 text-ink-secondary">
               {!keySet
-                ? 'The Coach runs an honest preview until a key is set — it won’t answer from your data.'
+                ? 'The Coach runs as a preview until a key is set. It won’t answer from your data.'
                 : hydrated && persistent
                   ? 'Key stored in this device’s Keychain.'
-                  : 'Key held for this session — a dev build is needed for the Keychain to persist it across launches.'}
+                  : 'Key held for this session. A dev build is needed for the Keychain to persist it across launches.'}
             </Text>
           </View>
         </Block>
@@ -341,8 +341,7 @@ export default function SettingsCoachScreen() {
             <Block device="margin">
               <Text className="font-serif text-[11px] leading-4 text-ink-muted">
                 Create a key at console.anthropic.com (pay-as-you-go, billed to you). It stays on
-                this device and is sent only on the Coach&rsquo;s own calls to Anthropic — never to
-                ARC.
+                this device and is sent only on the Coach&rsquo;s own calls to Anthropic, never to ARC.
               </Text>
             </Block>
           </View>

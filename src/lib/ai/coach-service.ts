@@ -338,7 +338,7 @@ function mockReply(userText: string): string {
   }
 
   return (
-    "Noted. I'm running as a preview — no model is connected this session, so I won't " +
+    "Noted. I'm running as a preview. No model is connected this session, so I won't " +
     "pretend to have answers I can't ground. Paste an API key in the panel above."
   );
 }

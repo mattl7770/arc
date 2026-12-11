@@ -547,7 +547,7 @@ const db = getDb();
     // model gates — including the video one. Nothing is greyed out; the
     // controls simply are not rendered in this arm, which is why the video
     // pressable's own render is a device obligation and not an assertion here.
-    'captions, screenshots and videos need the model',
+    'Captions, screenshots and videos need the model',
   ]);
 
   // The Protocols sub-app on a database that has never held one. This has to
@@ -595,7 +595,7 @@ const db = getDb();
   // total. It must open on ONE open-ended phase with no phase chrome at all.
   const newProtocol = render('protocol-edit (new)', ProtocolEditScreen);
   expect('protocol-edit (new)', newProtocol, [
-    'New Protocol',
+    'New protocol',
     'Items',
     'Add item',
     'Add a phase',
@@ -638,7 +638,7 @@ const db = getDb();
   const firstHome = render('home (never touched)', HomeScreen);
   expect('home (never touched)', firstHome, [
     // The build fact, and the one thing a reader needs to know about it.
-    'rides the next app build. Readings already in Apple Health will land then.',
+    'comes with the next app build. Readings already in Apple Health will land then.',
   ]);
   // SPARSE: what to log, and the gate as the number the detectors need. Home
   // no longer prints the rule-made brief (round 4, C5); the Coach still reads
@@ -683,7 +683,7 @@ const db = getDb();
     'Bottle',
     'Large',
     // No goal is an authored state, not a guess.
-    'None set — totals show without a target.',
+    'None set. Totals show without a target.',
   ]);
   // A9: neither cut line may come back silently.
   refute('water (never logged)', dry, [
@@ -1106,7 +1106,7 @@ const db = getDb();
     expect('nutrition hub (fallback)', html, [
       'One meal is not fully counted for energy, protein, carbs or fat',
       'what is left of today is not known',
-      'Nothing recorded — tap to fill it in', // the same fact, stated on the row
+      'Nothing recorded. Tap to fill it in', // the same fact, stated on the row
       '1,360 of 2,400 kcal', // the eaten reading, denominator intact
     ]);
     // THE POINT OF THE GUARD: no remainder is drawn on a day it cannot compute.
@@ -1302,7 +1302,7 @@ const db = getDb();
     const html = render('nutrition hub (estimate pending)', NutritionScreen);
     expect('nutrition hub (estimate pending)', html, [
       'a chicken burrito and a lager', // the user's own words, as the name
-      'Estimate pending — offline',
+      'Estimate pending (offline)',
     ]);
     // …and the two readings the PLACEHOLDER's own row must never produce: a
     // fabricated zero, and the line meant for a meal the user could fill in
@@ -1312,7 +1312,7 @@ const db = getDb();
     if (html !== null) {
       const at = html.indexOf('a chicken burrito and a lager');
       const row = at === -1 ? '' : html.slice(at, at + 700);
-      row.includes('Estimate pending — offline') &&
+      row.includes('Estimate pending (offline)') &&
       !row.includes('Nothing recorded') &&
       !/>\s*0\s*</.test(row)
         ? ok('the pending row says what it waits for, and shows no number at all')
@@ -1428,7 +1428,7 @@ const db = getDb();
     // absence and where micronutrients come from, which is why these three
     // record none — and cut the estimator's rule it had grown.
     expect('nutrition-micros (no fiber recorded)', bare, [
-      'Nothing recorded yet today — only catalog foods and estimates carry micronutrients.',
+      'Nothing recorded yet today. Only catalog foods and estimates carry micronutrients.',
     ]);
     refute('nutrition-micros (no fiber recorded)', bare, [
       'notable source of',
@@ -2923,7 +2923,7 @@ const db = getDb();
       '0 skipped',
       '3 untouched',
       '4 days on record', // the record's true extent, stated
-      'too little to read as a trend', // ...and disclaimed, because it is 3 days
+      'Too little to read as a trend', // ...and disclaimed, because it is 3 days
       'Judged ', // the window the rate is over, stated
       '3 finished days', // ...and the section that shares it
       'Morning stack', // the source, worst first
@@ -2974,7 +2974,7 @@ const db = getDb();
     'Bring in your progress photos',
     'No photos yet',
     // The picker is not in this binary: the control is disabled and says why.
-    'rides the next app build',
+    'needs the next app build',
   ]);
   refute('progress photos (empty)', render('progress photos (empty)', ProgressPhotosScreen), [
     // Nothing may claim a tally before there is anything to tally.
@@ -3573,7 +3573,7 @@ const db = getDb();
   expect('water (3-day record)', young, [
     'Water',
     '3 days on record', // the record's true extent, stated...
-    'too little to read as a trend', // ...and disclaimed, because it is 3 days
+    'Too little to read as a trend', // ...and disclaimed, because it is 3 days
     'By day', // the record itself
     'Entries', // the editable half
     '2 entries', // today's two captures, counted
@@ -3604,7 +3604,7 @@ const db = getDb();
   for (let n = 3; n <= 13; n++) logWater(db, day(n), 500);
   const full = render('water (14-day record)', WaterScreen);
   expect('water (14-day record)', full, ['14 days on record', 'average', '14 of 14 days logged']);
-  refute('water (14-day record)', full, ['too little to read as a trend']);
+  refute('water (14-day record)', full, ['Too little to read as a trend']);
 
   // ---------------------------------------------------------------------
   // The Data tab now carries a Water trend row — and no longer carries a
@@ -3828,7 +3828,7 @@ const db = getDb();
   // the change note and Delete.
   const editPhased = render('protocol-edit (phased)', ProtocolEditScreen, { id: phasedId });
   expect('protocol-edit (phased)', editPhased, [
-    'Edit Protocol',
+    'Edit protocol',
     'aria-label="Protocol name"',
     'value="Creatine loading"',
     'Supplement stack', // the type chips are back — Settings folded in
@@ -3914,7 +3914,7 @@ const db = getDb();
   // The CREATE path is the same form: identity, one open item, the policies.
   const create = render('protocol-edit (create)', ProtocolEditScreen);
   expect('protocol-edit (create, the same form)', create, [
-    'New Protocol',
+    'New protocol',
     'Supplement stack',
     'aria-label="Item name"',
     'If you miss it',
@@ -3972,7 +3972,7 @@ const db = getDb();
 
   const versions = render('protocol-versions', ProtocolVersionsScreen, { id: phasedId });
   expect('protocol-versions', versions, [
-    'Version History',
+    'Version history',
     'Creatine loading',
     'Current',
     'Coach', // authorship is stamped per version
@@ -4444,7 +4444,7 @@ const db = getDb();
   const pausedDetail = render('protocol-detail (paused)', ProtocolDetailScreen, { id: pausedId });
   expect('protocol-detail (paused)', pausedDetail, [
     'Paused',
-    'Paused — puts nothing on a day',
+    'Paused. Puts nothing on a day',
     // The phase clock RUNS while paused by design — pausing a titration for a
     // fortnight must not put you back on week 1 — so the line stays true and
     // is prefixed rather than hidden.
@@ -4555,7 +4555,7 @@ const db = getDb();
     'is written to Apple Health as soon as you log it',
     'undoing or correcting it here changes it there too',
     'with ARC’s own glasses left out, so none is counted twice',
-    'A glass tapped on the watch and typed here is two glasses — log it in one place.',
+    'A glass tapped on the watch and typed here is two glasses. Log it in one place.',
     'A doubled day is fixed in Data → Water.',
     // The audit row: the owner's device settled it (2026-09-21 checklist,
     // confirmed 2026-09-23), so the verdict is no longer `unverified`.
@@ -4580,7 +4580,7 @@ const db = getDb();
   expect('settings-health (no sync yet)', never, [
     'Rides the next build',
     'The HealthKit module isn’t in this build yet. Run the next EAS build (docs/dev-build.md).',
-    'Never — it stays in Garmin Connect, and a later sync will not bring it.',
+    'Never: it stays in Garmin Connect, and a later sync will not bring it.',
   ]);
   refute('settings-health (no sync yet)', never, [
     'this screen goes live',
@@ -4667,7 +4667,7 @@ const db = getDb();
     'Skipped 6 with no readable source.', // the guard named, in words
     '40 → 14', // …and a healthy metric alongside it, so the zero means something
     '12 rows changed',
-    'Armed —', // the deliberate zero, said out loud rather than left to look like a bug
+    'Armed.', // the deliberate zero, said out loud rather than left to look like a bug
   ]);
   // The armed pass attempted nothing, so no type may appear claiming it was
   // refused — a fabricated finding is worse than a missing one.
@@ -5041,7 +5041,7 @@ console.log('19. C8 — the servings estimate is marked, and never pre-filled');
       );
   // The old sentence is the wrong one now: there IS something better than
   // "set it" to say when ARC can propose a number.
-  refute('recipe-import review (estimated)', offered, ['The source didn’t say — set it.']);
+  refute('recipe-import review (estimated)', offered, ['The source didn’t say. Set it.']);
 
   // (b) The caption stated a yield: it wins outright, the field carries it, and
   //     no estimate is drawn beside it to argue with the author.
@@ -5075,7 +5075,7 @@ console.log('19. C8 — the servings estimate is marked, and never pre-filled');
       onSaved: () => {},
     }
   );
-  expect('recipe-import review (no estimate)', bare, ['The source didn’t say — set it.']);
+  expect('recipe-import review (no estimate)', bare, ['The source didn’t say. Set it.']);
   refute('recipe-import review (no estimate)', bare, ['≈ estimate']);
 
   /**
@@ -5595,7 +5595,7 @@ console.log('\n21. The Plan screen — today, a day ahead, and the past days beh
   expect('mission-day (a carried copy in the past)', carriedDay, [
     'Sauna session',
     'live on today',
-    'tick it there',
+    'Tick it there',
   ]);
   refute('mission-day (a carried copy in the past)', carriedDay, ['This day is settled']);
 
@@ -6551,7 +6551,7 @@ console.log('\n24. 2026-09-23 — Undo, Combine, and a multi-scan meal’s name'
     said,
     figure,
     spoken,
-    refusal: `Could not put ${said.replace(/^\w+ /, '')} back — the meal has changed since.`,
+    refusal: `Could not put ${said.replace(/^\w+ /, '')} back. The meal has changed since.`,
     undo: noop,
     settle: noop,
   });
@@ -6621,7 +6621,7 @@ console.log('\n24. 2026-09-23 — Undo, Combine, and a multi-scan meal’s name'
   runUndo();
   const refusedRow = render('nutrition hub (a refused Undo)', NutritionScreen);
   expect('nutrition hub (a refused Undo)', refusedRow, [
-    'Could not put Lunch back — the meal has changed since.',
+    'Could not put Lunch back. The meal has changed since.',
   ]);
   refute('nutrition hub (a refused Undo)', refusedRow, ['Undo deleting Lunch', '>Undo<']);
   closeUndo();
@@ -6683,7 +6683,7 @@ console.log('\n24. 2026-09-23 — Undo, Combine, and a multi-scan meal’s name'
   expect('combine foot (ready)', ready, [
     'Name of the combined meal',
     'value="Porridge"',
-    'On combine: these 2 become one meal, “Porridge”, at 07:40 — 323 kcal, so the day’s total does not change.',
+    'On combine: these 2 become one meal, “Porridge”, at 07:40, 323 kcal, so the day’s total does not change.',
     'Combine 2 meals',
   ]);
   expect(
@@ -6793,7 +6793,7 @@ console.log('\n24. 2026-09-23 — Undo, Combine, and a multi-scan meal’s name'
   runUndo();
   const itemRefused = render('meal-detail (a refused Undo)', MealDetailScreen, { id: mealId });
   expect('meal-detail (a refused Undo)', itemRefused, [
-    'Could not put Banana back — the meal has changed since.',
+    'Could not put Banana back. The meal has changed since.',
   ]);
   refute('meal-detail (a refused Undo)', itemRefused, ['Undo removing Banana']);
   closeUndo();
@@ -7696,7 +7696,7 @@ console.log('\n31. 2026-09-25 — combine on a past day, and `2 eggs` read as a 
   expect('nutrition-history (a past day to combine)', day, [
     'Combine meals that were one meal',
     '>Combine<',
-    'Estimate pending — offline',
+    'Estimate pending (offline)',
   ]);
   refute('nutrition-history (a past day to combine)', day, [
     'role="checkbox"',
@@ -8176,7 +8176,7 @@ console.log('\n34. 2026-10-21 — Done, the label both ways, a food edited, a di
     healed: true,
   });
   expect('barcode-scan notes (doubtful)', doubtful, [
-    'Label data looks inconsistent — check per 100 ml.',
+    'Label data looks inconsistent. Check per 100 ml.',
     'Updated from Open Food Facts just now',
     'per-serving figures in its per-100 column',
   ]);
@@ -8198,7 +8198,7 @@ console.log('\n34. 2026-10-21 — Done, the label both ways, a food edited, a di
       label: null,
       healed: false,
     }),
-    ['Label data looks inconsistent — check per 100 ml.']
+    ['Label data looks inconsistent. Check per 100 ml.']
   );
   // …but a FRESH reading's verdict wins: it was judged with the polyols the
   // row does not keep, so a clean sugar-free mint says nothing (2026-10-21).
@@ -8322,7 +8322,7 @@ console.log('\n34. 2026-10-21 — Done, the label both ways, a food edited, a di
   refute('meal-detail dish (at rest)', rest, ['On save', '>Save<', '>Close<']);
   const typed = dish('255', true);
   expect('meal-detail dish (typed)', typed, [
-    'On save: every part scales by × 0.50 — 510 g becomes 255 g.',
+    'On save: every part scales by × 0.50: 510 g becomes 255 g.',
     '>Save<',
     'aria-label="Save the whole Pepperoni pizza"',
   ]);
@@ -8395,7 +8395,7 @@ console.log('\n35. Round 3 — set targets, Prev, swipe-to-delete, Resume first,
   expect('workout-live (round 3 targets)', live, [
     'Overhead Press',
     // The engine's own why, under the title, while rows show its target.
-    'Hold the load — add a rep toward the top of the range.',
+    'Hold the load. Add a rep toward the top of the range.',
     // Last time's warm-up comes back as a warm-up row, ahead of the working sets.
     'aria-label="Set 1 type: warmup. Tap to change."',
     // Prev is a button now (67), and says what it will copy.
@@ -8419,7 +8419,7 @@ console.log('\n35. Round 3 — set targets, Prev, swipe-to-delete, Resume first,
     weightKg: lbToKg(95),
     reps: 9,
     repHigh: 10,
-    note: 'Hold the load — add a rep toward the top of the range.',
+    note: 'Hold the load. Add a rep toward the top of the range.',
   };
   const prevRows = [
     {
@@ -8823,7 +8823,7 @@ console.log('\n36. Items 95/84 — intake by the hour, the weight trendline, the
     '95 g left · ~103 expected by now',
     'Usual pace',
     '±10% of goal',
-    'median of your last 4 weeks — 10 days with timed meals',
+    'median of your last 4 weeks, over 10 days with timed meals',
     'The goal stays fixed for the day',
     '1 meal with no time is drawn at now',
     // The ±10% band around 2,400, and the goal labelled in the gutter.
@@ -8885,7 +8885,7 @@ console.log('\n36. Items 95/84 — intake by the hour, the weight trendline, the
     }
   );
   expect('intake by the hour (timezone changed)', tz, [
-    'not paced — timezone changed today',
+    'not paced: timezone changed today',
     'no pace is drawn',
   ]);
   refute('intake by the hour (timezone changed)', tz, ['stroke-dasharray', 'Usual pace']);
@@ -8899,7 +8899,7 @@ console.log('\n36. Items 95/84 — intake by the hour, the weight trendline, the
     initiallyOpen: true,
   });
   expect('intake by the hour (day closed)', closed, [
-    'Your usual day is done eating by 21:30 — this one reads in range',
+    'Your usual day is done eating by 21:30. This one reads in range',
     'In range now · up to 340 more stays in it',
   ]);
 
@@ -8912,7 +8912,7 @@ console.log('\n36. Items 95/84 — intake by the hour, the weight trendline, the
     initiallyOpen: true,
   });
   expect('intake by the hour (day closed, top edge)', topEdge, [
-    'this one reads in range',
+    'This one reads in range',
     'In range now · up to 0 more stays in it',
   ]);
   refute('intake by the hour (day closed, top edge)', topEdge, ['past the top of the range']);
@@ -8924,7 +8924,7 @@ console.log('\n36. Items 95/84 — intake by the hour, the weight trendline, the
   });
   expect('intake by the hour (day closed, past the top)', pastTop, [
     '100 kcal past the top of the range',
-    'this one reads 100 kcal over range',
+    'This one reads 100 kcal over range',
   ]);
 
   // The DEFAULT curve before its first anchor expects nothing, and Home
@@ -9037,7 +9037,7 @@ console.log('\n36. Items 95/84 — intake by the hour, the weight trendline, the
     'Last 30 days',
     'data-testid="trend-chart-hrv"',
     '7-day avg 48 ms',
-    'One reading so far — a trend needs at least two.',
+    'One reading so far. A trend needs at least two.',
   ]);
   if (ledger !== null) check2(!ledger.includes('NaN'), 'recovery trends: no NaN');
   db.run("DELETE FROM wearable_data WHERE source_raw_id LIKE 'fb3:%'");
@@ -9700,10 +9700,10 @@ console.log('\n41. Experiments end to end — the readout on the experiment scre
     '16 → — brpm',
     'n 14 / 0',
     'Too few readings',
-    'Not a series ARC records — read qualitatively.',
+    'Not a series ARC records. Read qualitatively.',
     '>Adherence<',
     '>Excluded days<',
-    'None — every day in both windows counts.',
+    'None. Every day in both windows counts.',
     'Before a verdict',
     'The window is open: day 6 of 14',
   ]);
@@ -10066,7 +10066,7 @@ console.log('\n44. Track 0 (2026-10-21) — Coach usage, the new models, and a p
   const tab = render('nutrition hub (estimate paused)', NutritionScreen);
   expect('nutrition hub (estimate paused)', tab, [
     'a late kebab',
-    'Estimate paused — tap to retry or enter it',
+    'Estimate paused. Tap to retry or enter it',
   ]);
   const parked = render('meal-detail (estimate parked)', MealDetailScreen, { id: parkedId });
   expect('meal-detail (estimate parked)', parked, [

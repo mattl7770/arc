@@ -491,7 +491,7 @@ export function updateMealItemPortion(
  */
 export function replaceMealItems(db: Database, mealId: string, items: NewMealItem[]): string[] {
   if (items.length === 0) {
-    throw new Error('a revision must leave at least one item — delete the meal instead');
+    throw new Error('a revision must leave at least one item. Delete the meal instead');
   }
   const itemIds: string[] = [];
   db.transaction(() => {

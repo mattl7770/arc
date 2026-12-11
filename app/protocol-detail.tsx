@@ -254,7 +254,7 @@ export default function ProtocolDetailScreen() {
                       a titration for a fortnight must not put you back on week
                       1 — so the phase line below stays true and the head line
                       is what says the plan is not being asked for. */}
-                  {paused ? 'Paused — puts nothing on a day' : (where ?? 'Running')}
+                  {paused ? 'Paused. Puts nothing on a day' : (where ?? 'Running')}
                 </Text>
                 <Text className="mt-1.5 font-mono text-[11px] text-ink-muted">
                   {paused ? 'clock reads ' : ''}

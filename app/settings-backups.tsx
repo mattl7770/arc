@@ -273,8 +273,8 @@ export default function SettingsBackupsScreen() {
           // or a snapshot exists that a fresh key must never be minted over.
           setNote(
             lastBackupInfo() !== null || statPrevious() !== null
-              ? 'A snapshot exists but this iPhone has no key for it — restore it or enter your recovery code first'
-              : 'No key could be stored — nothing was written'
+              ? 'A snapshot exists but this iPhone has no key for it. Restore it or enter your recovery code first'
+              : 'No key could be stored. Nothing was written'
           );
           break;
         case 'unavailable':
@@ -336,15 +336,15 @@ export default function SettingsBackupsScreen() {
         // Offered the code path for the same reason 'bad-key' is: a device
         // restored from an iCloud backup can arrive with the snapshot and
         // without the Keychain item, and the code is the whole answer to that.
-        setNote('No key on this iPhone — enter your recovery code');
+        setNote('No key on this iPhone. Enter your recovery code');
         setCodeEntry(true);
         break;
       case 'bad-key':
-        setNote('This iPhone’s key does not open that snapshot — enter your recovery code');
+        setNote('This iPhone’s key does not open that snapshot. Enter your recovery code');
         setCodeEntry(true);
         break;
       case 'newer-schema':
-        setNote('That snapshot was made by a newer version of ARC — update ARC first');
+        setNote('That snapshot was made by a newer version of ARC. Update ARC first');
         break;
       case 'failed':
         setNote(`Restore failed · ${outcome.message}`);
@@ -422,7 +422,7 @@ export default function SettingsBackupsScreen() {
           // The sticky field says the restore worked; this says the key does
           // not survive a relaunch — both are true, and the second is the one
           // that costs the user their data if it goes unsaid.
-          setNote('Restored — but the key could not be stored. Keep your recovery code.');
+          setNote('Restored, but the key could not be stored. Keep your recovery code.');
         }
       } else {
         // The code opened nothing: put the session key back the way it was so
@@ -461,7 +461,7 @@ export default function SettingsBackupsScreen() {
             </Text>
             <Text className="mt-1.5 font-serif text-[12.5px] leading-5 text-ink-secondary">
               The snapshot is in place on disk. ARC is still showing the data it loaded when it
-              opened — swipe it away from the app switcher and start it again.
+              opened. Swipe it away from the app switcher and start it again.
             </Text>
           </Block>
         </View>
@@ -497,8 +497,8 @@ export default function SettingsBackupsScreen() {
               {!keyPersistent ? (
                 <Text className="mt-2 font-serif text-[11px] leading-4 text-ink-muted">
                   The Keychain module isn&rsquo;t in this binary, so ARC won&rsquo;t create a key it
-                  cannot store — a snapshot nobody can open is worse than no snapshot. This rides
-                  the next build too.
+                  cannot store. A snapshot nobody can open is worse than no snapshot. This needs the
+                  next build too.
                 </Text>
               ) : null}
 
@@ -574,7 +574,7 @@ export default function SettingsBackupsScreen() {
             <Text className="font-serif text-[11px] leading-4 text-ink-muted">
               The snapshot is encrypted on this iPhone before it is written, and the encrypted file
               is the only thing that reaches your iCloud device backup. Apple stores bytes it cannot
-              read; ARC keeps the key. Photos are not included — the originals are already in your
+              read; ARC keeps the key. Photos are not included. The originals are already in your
               Photos library, which has its own backup.
             </Text>
           </Block>
@@ -623,7 +623,7 @@ export default function SettingsBackupsScreen() {
                     <Divider />
                     <View className="py-3">
                       <Text className="font-serif text-[11px] leading-4 text-ink-muted">
-                        This code unlocks your backup — anyone who has it can read your data.
+                        This code unlocks your backup. Anyone who has it can read your data.
                       </Text>
                       <Text selectable className="mt-2 font-mono text-[13px] leading-6 text-ink">
                         {code}
@@ -641,7 +641,7 @@ export default function SettingsBackupsScreen() {
             <Text className="font-serif text-[11px] leading-4 text-ink-muted">
               Nothing to write down: the key lives in your iPhone&rsquo;s Keychain and travels
               inside your iCloud backup, so a restored phone opens its own snapshot automatically
-              (owner call, 2026-08-25). This code is the same key in typeable form — an optional
+              (owner call, 2026-08-25). This code is the same key in typeable form: an optional
               extra copy for the unusual case, like an unencrypted computer backup, where the
               Keychain can&rsquo;t make the trip.
             </Text>

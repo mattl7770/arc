@@ -57,11 +57,11 @@ function fmtDate(iso: string): string {
 
 /** What syncs, in human words. Mirrors src/lib/garmin/mapping.ts's table. */
 const SYNCS: readonly string[] = [
-  'HRV — the nightly average, its status and your balanced range',
-  'Sleep — score, duration and stages',
+  'HRV: the nightly average, its status and your balanced range',
+  'Sleep: score, duration and stages',
   'Blood oxygen (average and lowest) and respiration, overnight',
   'Stress, day average',
-  'Body Battery — high, low and at wake',
+  'Body Battery: high, low and at wake',
   'Resting heart rate',
   'VO₂max, from activities',
 ];
@@ -70,7 +70,7 @@ const SYNCS: readonly string[] = [
 function statusLine(hasKey: boolean, state: GarminSyncState, now: Date): string {
   if (!hasKey) return 'No key yet. ARC reads nothing from Garmin until you paste one.';
   if (state.status === 'rejected') {
-    return 'Garmin refused the key — it has expired or been revoked. Create a new one and paste it below.';
+    return 'Garmin refused the key. It has expired or been revoked. Create a new one and paste it below.';
   }
   if (
     state.status === 'backoff' &&
@@ -204,7 +204,7 @@ export default function SettingsGarminScreen() {
             ) : null}
             {hasKey && !persistent ? (
               <Text className="mt-1 font-serif text-[12px] leading-5 text-ink-secondary">
-                Key held for this session only — this build cannot reach the Keychain.
+                Key held for this session only. This build cannot reach the Keychain.
               </Text>
             ) : null}
           </View>
@@ -249,8 +249,8 @@ export default function SettingsGarminScreen() {
           <Block device="margin">
             <Text className="font-serif text-[11px] leading-4 text-ink-muted">
               To make a key: on a computer, sign in at connect.garmin.com and go to Settings ›
-              personalApiToken. Choose how long it lasts — 30, 90 or 180 days, or a year — create
-              it, and copy it straight away: Garmin shows it once. Paste it above. Save the terms
+              personalApiToken. Choose how long it lasts (30, 90 or 180 days, or a year), create it,
+              and copy it straight away: Garmin shows it once. Paste it above. Save the terms
               Garmin shows with the key; they say it is for your own use and must not be shared.
             </Text>
           </Block>
@@ -324,7 +324,7 @@ export default function SettingsGarminScreen() {
       <View className="mt-8">
         <Block device="margin">
           <Text className="font-serif text-[11px] leading-4 text-ink-muted">
-            The key stays in this phone&rsquo;s Keychain — never in ARC&rsquo;s database, its
+            The key stays in this phone&rsquo;s Keychain, never in ARC&rsquo;s database, its
             backups or its exports, and it does not move to a new phone. ARC calls only
             personal.connectapi.garmin.com, and only while it is open: a few requests each time,
             reading the last three days and then older history a month at a time.

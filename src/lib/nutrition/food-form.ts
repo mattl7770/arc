@@ -287,7 +287,7 @@ export function readFoodForm(
   const numbers = [form.servingAmount, form.kcal, form.protein, form.carbs, form.fat, form.fiber];
   const microTexts = MICROS.map((m) => form.micros[m.key] ?? '');
   if (![...numbers, ...microTexts].every(validNumber)) {
-    return { ok: false, problem: 'Numbers only — leave a field blank if you don’t know it.' };
+    return { ok: false, problem: 'Numbers only. Leave a field blank if you don’t know it.' };
   }
   const serving = toNumber(form.servingAmount);
   const servingUsable = serving !== null && serving > 0;
@@ -410,7 +410,7 @@ export function foodEditConsequence(usage: FoodUsage, servingRenamed: boolean): 
   const head =
     kept === null
       ? 'Changes the catalog entry. Nothing logged uses it yet.'
-      : `Changes the catalog entry only — it is ${kept}. What you add from now on uses the new figures.`;
+      : `Changes the catalog entry only. It is ${kept}. What you add from now on uses the new figures.`;
   if (!servingRenamed || !(usage.counted > 0)) return head;
   const n = usage.counted;
   return `${head} ${n} item${n === 1 ? '' : 's'} counted in its serving will read the new serving name.`;

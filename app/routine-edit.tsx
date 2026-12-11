@@ -180,9 +180,9 @@ function RoutineEditor({ id }: { id: string | undefined }) {
   const restValid = lines.every((l) => inRange(l.rest, 0, 3599));
   const canSave = name.trim() !== '' && repsValid && restValid;
   const problem = !repsValid
-    ? 'A rep range runs from 1 to 99, low ≤ high — or leave both blank.'
+    ? 'A rep range runs from 1 to 99, low ≤ high, or leave both blank.'
     : !restValid
-      ? 'Rest is in seconds — keep it under 3600 (an hour), or leave it blank.'
+      ? 'Rest is in seconds. Keep it under 3600 (an hour), or leave it blank.'
       : null;
 
   const save = () => {
@@ -208,7 +208,7 @@ function RoutineEditor({ id }: { id: string | undefined }) {
     if (!detail) return;
     Alert.alert(
       'Delete this saved workout?',
-      'Workouts you logged from it keep their history — they just lose the link.',
+      'Workouts you logged from it keep their history. They lose the link.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

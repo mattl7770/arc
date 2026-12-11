@@ -249,7 +249,7 @@ export default function KnowledgeEntryEditScreen() {
           value={body}
           onChangeText={setBody}
           placeholder={
-            'What you’ve decided, and why — the claim, the mechanism, the numbers you trust.\n\n' +
+            'What you’ve decided, and why: the claim, the mechanism, the numbers you trust.\n\n' +
             'Blank lines separate paragraphs and are kept.'
           }
           placeholderTextColor={palette.inkMuted}
@@ -263,7 +263,7 @@ export default function KnowledgeEntryEditScreen() {
             not a storage one — and the app says so rather than refusing. */}
         {words > COMFORTABLE_WORDS ? (
           <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
-            {`Long for one entry (${words} words). It will save and search fine — doctrine just reads better split into a few entries than run together in one.`}
+            {`Long for one entry (${words} words). It will save and search fine. Doctrine reads better split into a few entries than run together in one.`}
           </Text>
         ) : null}
       </View>
