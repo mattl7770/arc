@@ -31,6 +31,16 @@ import { claimsCompletedWrite } from '../src/lib/ai/write-claim.ts';
 import { runCoachTurn } from '../src/lib/ai/model-client.ts';
 import { apiKeyStore } from '../src/lib/ai/api-key-store.ts';
 import { toolByName } from '../src/lib/ai/tools/index.ts';
+import { plainLine, plainVoice, plainVoiceStream } from '../src/lib/ai/plain-voice.ts';
+import { parsePassLines } from '../src/lib/ai/proposal-lines.ts';
+import { parseNudgeReply } from '../src/lib/notifications/nudge-plan.ts';
+import {
+  keyOf,
+  PATTERNS as COPY_PATTERNS,
+  readAllowlist,
+  scanCopy,
+  stringsOf,
+} from './copy-style.mjs';
 
 let pass = 0;
 let fail = 0;
@@ -187,7 +197,7 @@ console.log('1. the claim detector: completed writes fire, offers and reads do n
     "You've saved 12 recipes so far.",
     'I have not saved it.',
     "I haven't added anything yet.",
-    "You declined, so I did not save the recipe.",
+    'You declined, so I did not save the recipe.',
     'Nothing was saved.',
     'Milk is already on your grocery list.',
     'Saved recipes appear in your recipe book.',
@@ -391,7 +401,13 @@ console.log('5. receipts survive the round trip through the stored tool record')
 {
   const stored = JSON.parse(
     JSON.stringify([
-      { id: 't1', name: 'save_recipe', input: {}, result: '{}', receipt: 'Save recipe "Chicken bowl"' },
+      {
+        id: 't1',
+        name: 'save_recipe',
+        input: {},
+        result: '{}',
+        receipt: 'Save recipe "Chicken bowl"',
+      },
       { id: 't2', name: 'get_recipes', input: {}, result: '[]' },
       { id: 't3', name: 'log_metric', input: {}, result: '{}', declined: true },
       { id: 't4', name: 'add_grocery_items', input: {}, result: '{}' },
@@ -408,8 +424,7 @@ console.log('6. the thread the model reads is dated, so time can pass in it');
 {
   const DAY = 86_400_000;
   const now = new Date(2026, 7, 14, 10, 0, 0);
-  const at = (daysAgo, hour = 9) =>
-    new Date(2026, 7, 14 - daysAgo, hour, 0, 0).getTime();
+  const at = (daysAgo, hour = 9) => new Date(2026, 7, 14 - daysAgo, hour, 0, 0).getTime();
 
   const turn = (id, role, content, createdAt) => ({ id, role, content, createdAt });
 
@@ -746,7 +761,9 @@ console.log('7. the whole turn stays in the thread: draft, card and answer, thro
     bubble.writes === undefined &&
     bubble.declined === undefined &&
     bubble.phantomWrite === true
-      ? ok('errored: a claim after a failed write is flagged — the caption is the only line that says nothing saved')
+      ? ok(
+          'errored: a claim after a failed write is flagged — the caption is the only line that says nothing saved'
+        )
       : bad('errored phantom', JSON.stringify(bubble));
     h.unmount();
     lastOf(renderHook(() => useCoachChat())).phantomWrite === true
@@ -824,6 +841,130 @@ console.log('7. the whole turn stays in the thread: draft, card and answer, thro
     h.unmount();
     await apiKeyStore.setWebSearch(true);
   }
+}
+
+console.log('C8. plain voice: the filter on model text, and the copy check on app text');
+{
+  const cases = [
+    [
+      'Great question! Your HRV is down — that usually follows a hard session.',
+      'Your HRV is down. That usually follows a hard session.',
+      'a stock opener goes; a dash before a clause of its own becomes a full stop',
+    ],
+    [
+      'Sleep was short — five hours forty.',
+      'Sleep was short: five hours forty.',
+      'a dash before an explanation becomes a colon',
+    ],
+    [
+      'Your sleep — the deepest in a week — helped.',
+      'Your sleep, the deepest in a week, helped.',
+      'a pair of dashes is a parenthesis, and becomes commas',
+    ],
+    [
+      'Train today — but keep it easy.',
+      'Train today, but keep it easy.',
+      'a dash before a conjunction becomes a comma',
+    ],
+    [
+      'Train today—but keep it easy.',
+      'Train today, but keep it easy.',
+      'an unspaced em dash is the same break',
+    ],
+    ['Train today – but keep it easy.', 'Train today, but keep it easy.', 'so is a spaced en dash'],
+    [
+      'Zone two, 07:00–08:00.',
+      'Zone two, 07:00–08:00.',
+      'an unspaced en dash is a range, and stays',
+    ],
+    ['| HRV | — |', '| HRV | — |', 'a lone em dash is the absence mark, and stays'],
+    ['Log it now —', 'Log it now', 'a dash with nothing after it goes'],
+    ['— first\n— second', '- first\n- second', 'a dash opening a line is a bullet'],
+    [
+      "It's not just about protein, it's about timing.",
+      "It's about protein, and it's about timing.",
+      '"not just X, it\'s Y" loses the frame and keeps both halves',
+    ],
+    [
+      'Recovery isn’t just sleep — it’s stress too.',
+      'Recovery is sleep, and it’s stress too.',
+      '…contracted, and across a dash',
+    ],
+    [
+      'This affects not only sleep but also HRV.',
+      'This affects sleep and also HRV.',
+      '"not only X but also Y" too',
+    ],
+    [
+      'Don’t stop, not just yet.',
+      'Don’t stop, not just yet.',
+      'a "not just" that frames nothing stays',
+    ],
+    [
+      'Protein is short.\n\nHope this helps! Let me know if you have any questions.',
+      'Protein is short.',
+      'stock closers go, two in a row',
+    ],
+    ['Want me to log it?', 'Want me to log it?', 'an offer that says what it would do stays'],
+    ['Certainly!', 'Certainly!', 'a reply that is only an opener is kept rather than emptied'],
+    [
+      'Use `a — b` here.\n```\nx — y\n```',
+      'Use `a — b` here.\n```\nx — y\n```',
+      'code is never touched',
+    ],
+  ];
+  for (const [input, want, name] of cases) {
+    const got = plainVoice(input);
+    got === want ? ok(name) : bad(name, JSON.stringify(got));
+  }
+  plainLine('Leg day — eat before you lift.') === 'Leg day: eat before you lift.'
+    ? ok('one line (a nudge, a reason) gets the same rules')
+    : bad('plainLine', plainLine('Leg day — eat before you lift.'));
+
+  // The stream: what it emits is the filtered text, with a held sentence
+  // released when it ends.
+  let shown = '';
+  const push = plainVoiceStream((chunk) => {
+    shown += chunk;
+  });
+  const reply =
+    'Great question! HRV is down — that follows a hard session. Rest today and eat well tonight.';
+  for (const piece of reply.match(/.{1,5}/gs)) push(piece);
+  shown === plainVoice(reply, { final: false })
+    ? ok('the stream shows the filtered text, never the raw dash or opener')
+    : bad('stream', JSON.stringify(shown));
+
+  // Wired where model text lands.
+  parseNudgeReply('NUDGE 2026-12-12 09:00 Leg day — eat before you lift.').proposals[0]?.body ===
+  'Leg day: eat before you lift.'
+    ? ok('a nudge line is filtered before it can reach the lock screen')
+    : bad('nudge filter');
+  parsePassLines('Note.\nPROPOSE log_water {"ml":500} Water is low — top up.').proposals[0]
+    ?.reason === 'Water is low: top up.'
+    ? ok('a draft’s why is filtered before it is shown under the card')
+    : bad('proposal reason filter');
+
+  // The copy check: every printable string in app/ and src/components.
+  const sample = stringsOf(
+    `import x from 'a — b';\nconst a = 'Saved — done';\nconst b = '—';\n// note — here\nconst c = <Text>Not just this, it's that</Text>;`
+  );
+  const flagged = sample.filter(({ text }) =>
+    Object.values(COPY_PATTERNS).some((test) => test(text))
+  );
+  flagged.length === 2 && flagged[0].line === 2 && flagged[1].line === 5
+    ? ok('the scan reads literals and JSX text, skips comments, imports and the lone absence dash')
+    : bad('stringsOf', JSON.stringify(flagged));
+  const allowed = readAllowlist();
+  const offenders = scanCopy();
+  const fresh = offenders.filter((o) => !allowed.has(keyOf(o)));
+  fresh.length === 0
+    ? ok(
+        `no new copy breaks the rules (${offenders.length} already there are allow-listed for the wording walk)`
+      )
+    : bad(
+        'new copy breaks the copy rules (db/copy-style.mjs)',
+        fresh.map((o) => `\n    ${o.file}:${o.line} [${o.pattern}] ${o.text}`).join('')
+      );
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -1,0 +1,1040 @@
+{
+  "note": "Copy that broke the round-4 copy rules on 2026-12-11 (db/copy-style.mjs). The wording walk empties this list; nothing is ever added to it.",
+  "entries": [
+    {
+      "file": "app/+not-found.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing was lost — every log, protocol and lab on this device is exactly where you left it."
+    },
+    {
+      "file": "app/barcode-scan.tsx",
+      "pattern": "em-dash",
+      "text": "Label data looks inconsistent — check per 100 x."
+    },
+    {
+      "file": "app/barcode-scan.tsx",
+      "pattern": "em-dash",
+      "text": "Updated from Open Food Facts just now — the saved figures were different."
+    },
+    {
+      "file": "app/barcode-scan.tsx",
+      "pattern": "em-dash",
+      "text": "Couldn’t reach Open Food Facts — you may be offline. Add it manually for now."
+    },
+    {
+      "file": "app/barcode-scan.tsx",
+      "pattern": "em-dash",
+      "text": "just added used its old figures — Open Food Facts has since corrected them. Open the meal to fix it."
+    },
+    {
+      "file": "app/barcode-scan.tsx",
+      "pattern": "em-dash",
+      "text": "Scanning needs the next app build — the camera isn’t in this one yet. Anything below can still be logged."
+    },
+    {
+      "file": "app/coach-memory.tsx",
+      "pattern": "em-dash",
+      "text": "Stable background — who you are, what your life looks like."
+    },
+    {
+      "file": "app/coach-memory.tsx",
+      "pattern": "em-dash",
+      "text": "One sentence that stays true — “Trains fasted before 9am”, “Magnesium citrate upsets my stomach”."
+    },
+    {
+      "file": "app/coach-memory.tsx",
+      "pattern": "em-dash",
+      "text": "The Coach carries this in every single turn, so keep it to a line. Anything longer — a surgery and what it still costs you, a full account of how you react to something — is a Personal entry instead, and the Coach reads that back when it bears on what you asked."
+    },
+    {
+      "file": "app/coach-memory.tsx",
+      "pattern": "em-dash",
+      "text": "most recent memories into every turn. Past that the oldest stop riding along — they stay on this list, and the Coach can still find them by searching."
+    },
+    {
+      "file": "app/exercise-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Hollow · away gym — plotted, not counted toward records"
+    },
+    {
+      "file": "app/exercise.tsx",
+      "pattern": "em-dash",
+      "text": "Apple Health recorded these as strength sessions. ARC won&rsquo;t guess which muscles they worked — add the sets and they join your history."
+    },
+    {
+      "file": "app/exercise.tsx",
+      "pattern": "em-dash",
+      "text": "On track — every trained muscle is inside its productive range this week."
+    },
+    {
+      "file": "app/experiment-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Not a series ARC records — read qualitatively."
+    },
+    {
+      "file": "app/experiment-detail.tsx",
+      "pattern": "em-dash",
+      "text": "None — every day in both windows counts."
+    },
+    {
+      "file": "app/experiments.tsx",
+      "pattern": "em-dash",
+      "text": "An experiment is one deliberate change tested against your own data — &ldquo;does 400 mg magnesium at night lift my HRV?&rdquo; Ask the Coach to design one."
+    },
+    {
+      "file": "app/food-new.tsx",
+      "pattern": "em-dash",
+      "text": "This food is gone — it may have been deleted."
+    },
+    {
+      "file": "app/food-new.tsx",
+      "pattern": "em-dash",
+      "text": "Fill in the serving x first — the figures are converted by it."
+    },
+    {
+      "file": "app/food-new.tsx",
+      "pattern": "em-dash",
+      "text": "Describing a food needs a model key — the same one the Coach uses."
+    },
+    {
+      "file": "app/food-new.tsx",
+      "pattern": "em-dash",
+      "text": "This food changed while you were editing — reopen it."
+    },
+    {
+      "file": "app/food-new.tsx",
+      "pattern": "em-dash",
+      "text": "Describing a food needs a model key — the same one the Coach uses. Add one in the Coach tab; everything below works without it."
+    },
+    {
+      "file": "app/food-new.tsx",
+      "pattern": "em-dash",
+      "text": "Estimated by the model — check the numbers below. Nothing is saved until you tap Save food, and the entry will be marked as an estimate in your catalog."
+    },
+    {
+      "file": "app/food-search.tsx",
+      "pattern": "em-dash",
+      "text": " — “x”"
+    },
+    {
+      "file": "app/knowledge-entry-edit.tsx",
+      "pattern": "em-dash",
+      "text": "What you’ve decided, and why — the claim, the mechanism, the numbers you trust.\n\n"
+    },
+    {
+      "file": "app/knowledge-entry-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Long for one entry (x words). It will save and search fine — doctrine just reads better split into a few entries than run together in one."
+    },
+    {
+      "file": "app/knowledge-entry.tsx",
+      "pattern": "em-dash",
+      "text": "That entry is no longer here — it may have been deleted."
+    },
+    {
+      "file": "app/knowledge-entry.tsx",
+      "pattern": "em-dash",
+      "text": "It keeps its text but leaves every search — the Coach won’t cite it until you restore it."
+    },
+    {
+      "file": "app/knowledge-entry.tsx",
+      "pattern": "em-dash",
+      "text": "Part of ARC’s shipped reference — replaced when the pack updates, so it can’t be edited in place."
+    },
+    {
+      "file": "app/knowledge-entry.tsx",
+      "pattern": "em-dash",
+      "text": "— out of every search until restored."
+    },
+    {
+      "file": "app/knowledge-import.tsx",
+      "pattern": "em-dash",
+      "text": "Read it before it saves. This is what the source commits to, in ARC’s voice — edit anything that isn’t right."
+    },
+    {
+      "file": "app/knowledge-import.tsx",
+      "pattern": "em-dash",
+      "text": "Pasted text — no source link"
+    },
+    {
+      "file": "app/knowledge-import.tsx",
+      "pattern": "em-dash",
+      "text": "Open the article, copy its text, and paste it below — that path doesn’t depend on the site letting ARC read it."
+    },
+    {
+      "file": "app/knowledge-import.tsx",
+      "pattern": "em-dash",
+      "text": "ARC fetches the page once, reads its text, and never stores the page itself. Sites behind a paywall or a consent wall won’t hand anything over — paste is the answer there."
+    },
+    {
+      "file": "app/knowledge-import.tsx",
+      "pattern": "em-dash",
+      "text": "That’s a headline’s worth of text. Paste the article body — ARC won’t invent an entry from a title."
+    },
+    {
+      "file": "app/knowledge.tsx",
+      "pattern": "em-dash",
+      "text": "Coach memory — matches"
+    },
+    {
+      "file": "app/knowledge.tsx",
+      "pattern": "em-dash",
+      "text": "of these are no longer riding along. They stay here, and the Coach can still find them by searching — delete or forget the ones that have stopped being true."
+    },
+    {
+      "file": "app/knowledge.tsx",
+      "pattern": "em-dash",
+      "text": "Personal — matches"
+    },
+    {
+      "file": "app/knowledge.tsx",
+      "pattern": "em-dash",
+      "text": "Scientific — matches"
+    },
+    {
+      "file": "app/knowledge.tsx",
+      "pattern": "em-dash",
+      "text": "ARC reference — matches"
+    },
+    {
+      "file": "app/knowledge.tsx",
+      "pattern": "em-dash",
+      "text": "ARC’s reference hasn’t loaded yet — it lands on first launch."
+    },
+    {
+      "file": "app/knowledge.tsx",
+      "pattern": "em-dash",
+      "text": "Archived entries keep their text but leave every search — the Coach can’t cite them until you restore one."
+    },
+    {
+      "file": "app/knowledge.tsx",
+      "pattern": "em-dash",
+      "text": "“x” and its chunks are removed for good — the Coach can never cite it again. Archived entries can be restored. Deleted ones can’t."
+    },
+    {
+      "file": "app/lab-import.tsx",
+      "pattern": "em-dash",
+      "text": "Couldn’t save those results. Your review is still here — try again."
+    },
+    {
+      "file": "app/lab-import.tsx",
+      "pattern": "em-dash",
+      "text": "Reading a lab PDF needs a model key — the same one the Coach uses."
+    },
+    {
+      "file": "app/lab-import.tsx",
+      "pattern": "em-dash",
+      "text": "Pick the PDF you downloaded from Function Health. It’s read once to pull out your biomarker values — then you review every one before anything is saved."
+    },
+    {
+      "file": "app/lab-import.tsx",
+      "pattern": "em-dash",
+      "text": "The file picker needs a native build — it won’t open in this preview."
+    },
+    {
+      "file": "app/lab-import.tsx",
+      "pattern": "em-dash",
+      "text": "No draw date was found in the report — enter the date the blood was taken."
+    },
+    {
+      "file": "app/lab-import.tsx",
+      "pattern": "em-dash",
+      "text": ", and these two don’t convert. Left out — add it by hand if you know the conversion."
+    },
+    {
+      "file": "app/lab-import.tsx",
+      "pattern": "em-dash",
+      "text": "This marker already appears above. Reports repeat markers across sections — only one value can be stored per report."
+    },
+    {
+      "file": "app/lab-import.tsx",
+      "pattern": "em-dash",
+      "text": "Not a number — fix it or leave it out."
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Stop waiting and fill this meal in yourself — nothing you logged is lost"
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "This meal is gone — it may have been deleted."
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Free-form entry — totals were recorded directly. Add a food to itemize it."
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Saved — find it under “From a template”"
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Saved — find it in the recipe book"
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "A meal keeps its name — there is nothing to fall back to. Leave this empty and it stays “x”."
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "That isn’t a time — hours run 0–23, minutes 0–59."
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "On save: this dish is x, and you ate x — every part scales by x."
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "On save: x — x by x."
+    },
+    {
+      "file": "app/meal-detail.tsx",
+      "pattern": "em-dash",
+      "text": "On save: every part scales by × x — x x becomes x x. A count of pieces stays as it is."
+    },
+    {
+      "file": "app/meal-estimate.tsx",
+      "pattern": "em-dash",
+      "text": "AI meal estimation needs a model key — the same one the Coach uses."
+    },
+    {
+      "file": "app/meal-estimate.tsx",
+      "pattern": "em-dash",
+      "text": "The camera needs the next app build — it isn’t in this one yet. Choose a photo from your library, or describe the meal."
+    },
+    {
+      "file": "app/meal-estimate.tsx",
+      "pattern": "em-dash",
+      "text": "Saved earlier — log a portion"
+    },
+    {
+      "file": "app/meal-revise.tsx",
+      "pattern": "em-dash",
+      "text": "This meal is gone — it may have been deleted."
+    },
+    {
+      "file": "app/meal-revise.tsx",
+      "pattern": "em-dash",
+      "text": "Adjusting a meal in words needs a model key — the same one the Coach uses."
+    },
+    {
+      "file": "app/meal-revise.tsx",
+      "pattern": "em-dash",
+      "text": "This meal has no items — its totals were typed in directly. A correction here can still itemize it."
+    },
+    {
+      "file": "app/meal-revise.tsx",
+      "pattern": "em-dash",
+      "text": "it had. ARC applies your correction the next time you open the app with a connection — against the items as they stand then, so anything you change in the meantime is kept."
+    },
+    {
+      "file": "app/meal-revise.tsx",
+      "pattern": "em-dash",
+      "text": "No items left. Go back and try a different correction — a meal cannot be saved empty."
+    },
+    {
+      "file": "app/mission-day.tsx",
+      "pattern": "em-dash",
+      "text": "Owed from x. It is live on today’s mission — tick it there."
+    },
+    {
+      "file": "app/mission-history.tsx",
+      "pattern": "em-dash",
+      "text": "No mission has been planned yet — activate a protocol and each day gets a plan."
+    },
+    {
+      "file": "app/mission-history.tsx",
+      "pattern": "em-dash",
+      "text": "Only x on record — too little to read as a trend."
+    },
+    {
+      "file": "app/muscle-freshness.tsx",
+      "pattern": "em-dash",
+      "text": "Freshness decays with every hard set and recovers on each muscle&rsquo;s own timescale — large muscles take ~72 h, small ones ~36 h. 100 means fully recovered. A value set by hand recovers from that moment on the same clock, and the next logged set takes it back down. A muscle marked"
+    },
+    {
+      "file": "app/muscle-freshness.tsx",
+      "pattern": "em-dash",
+      "text": "also carries load ARC read off an Apple Health workout — a run, a walk, a ride — rather than off sets you typed."
+    },
+    {
+      "file": "app/nutrition-history.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing recorded — tap to fill it in"
+    },
+    {
+      "file": "app/nutrition-history.tsx",
+      "pattern": "em-dash",
+      "text": "Estimate pending — offline"
+    },
+    {
+      "file": "app/nutrition-micros.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing recorded yet today — only catalog foods and estimates carry micronutrients."
+    },
+    {
+      "file": "app/nutrition-targets.tsx",
+      "pattern": "em-dash",
+      "text": "Home reads over and under target as equally off — the symmetric bands."
+    },
+    {
+      "file": "app/nutrition-targets.tsx",
+      "pattern": "em-dash",
+      "text": "Positive numbers only — blank a field to drop that target."
+    },
+    {
+      "file": "app/nutrition-targets.tsx",
+      "pattern": "em-dash",
+      "text": "A kcal target has to be above zero — blank it to drop it."
+    },
+    {
+      "file": "app/nutrition-targets.tsx",
+      "pattern": "em-dash",
+      "text": "No targets yet — the Today card shows plain totals until you set some."
+    },
+    {
+      "file": "app/nutrition.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing recorded — tap to fill it in"
+    },
+    {
+      "file": "app/nutrition.tsx",
+      "pattern": "em-dash",
+      "text": "Empty — import your first recipe"
+    },
+    {
+      "file": "app/nutrition.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing logged yet today, and no targets set — so there is nothing here to measure the day against."
+    },
+    {
+      "file": "app/nutrition.tsx",
+      "pattern": "em-dash",
+      "text": "Estimate pending — offline"
+    },
+    {
+      "file": "app/progress-photo-add.tsx",
+      "pattern": "em-dash",
+      "text": "Choosing photos needs the next app build — the photo-library module isn’t in this one yet."
+    },
+    {
+      "file": "app/progress-photo-add.tsx",
+      "pattern": "em-dash",
+      "text": "Couldn’t save those photos, so none of them were saved. Nothing was half-written — try again."
+    },
+    {
+      "file": "app/progress-photo-add.tsx",
+      "pattern": "em-dash",
+      "text": "at once — a whole backfill is fine. ARC reads each photo’s own date out of it, keeps a working copy at"
+    },
+    {
+      "file": "app/progress-photo-add.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing is saved until you review each one. Photos with no date inside them come through blank — set the day they were actually taken, not today."
+    },
+    {
+      "file": "app/progress-photo-add.tsx",
+      "pattern": "em-dash",
+      "text": "no date in this photo — set it"
+    },
+    {
+      "file": "app/progress-photo-add.tsx",
+      "pattern": "em-dash",
+      "text": "Already in the gallery — left out by default."
+    },
+    {
+      "file": "app/progress-photo-add.tsx",
+      "pattern": "em-dash",
+      "text": "x x no usable date yet. Set each one to the day it was taken — a photo filed under the wrong day is worse than one not filed."
+    },
+    {
+      "file": "app/progress-photo-detail.tsx",
+      "pattern": "em-dash",
+      "text": "The record survived — its date, pose, note and any readings — but the file didn’t come across. Nothing here was deleted."
+    },
+    {
+      "file": "app/progress-photo-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Flagged — but only the working copy is kept. ARC can only take a full-size copy at the moment a photo is imported; it can’t fetch one back out of Photos."
+    },
+    {
+      "file": "app/progress-photo-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Compared with x — this photo is the earlier one."
+    },
+    {
+      "file": "app/progress-photo-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Compared with x — this photo is the later one."
+    },
+    {
+      "file": "app/progress-photos.tsx",
+      "pattern": "em-dash",
+      "text": "Choosing photos rides the next app build — the photo-library module isn’t in this one yet. Everything already imported still opens."
+    },
+    {
+      "file": "app/progress-photos.tsx",
+      "pattern": "em-dash",
+      "text": "No photos yet. Photograph yourself in the iOS Camera app — front, side, back — then bring them in here. ARC keeps a working copy; your originals stay in Photos."
+    },
+    {
+      "file": "app/progress-photos.tsx",
+      "pattern": "em-dash",
+      "text": "Two picked — they’ll be shown oldest first."
+    },
+    {
+      "file": "app/progress-photos.tsx",
+      "pattern": "em-dash",
+      "text": "photos yet. The other poses are still there — tap All."
+    },
+    {
+      "file": "app/protocol-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Paused — puts nothing on a day"
+    },
+    {
+      "file": "app/protocol-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Times read as HH:MM, e.g. 07:30 — or leave them blank."
+    },
+    {
+      "file": "app/protocol-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Its versions are deleted with it. Anything already logged keeps its history — entries stay, just unlinked."
+    },
+    {
+      "file": "app/protocol-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Why this revision — dropped X, moved Y earlier…"
+    },
+    {
+      "file": "app/protocol-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Dose or how-to — 5 g, with food"
+    },
+    {
+      "file": "app/protocol-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Why this is here — the line Home prints under it"
+    },
+    {
+      "file": "app/protocol-versions.tsx",
+      "pattern": "em-dash",
+      "text": "This saves its contents as a new version — x — and leaves every version already here exactly as it is. Today's mission follows; anything already done or skipped keeps its record."
+    },
+    {
+      "file": "app/quick-log.tsx",
+      "pattern": "em-dash",
+      "text": "Saved as a note — that number is outside what the record takes."
+    },
+    {
+      "file": "app/quick-log.tsx",
+      "pattern": "em-dash",
+      "text": "Saved as a note. Estimating food needs a model key — add one in the Coach tab."
+    },
+    {
+      "file": "app/quick-log.tsx",
+      "pattern": "em-dash",
+      "text": "Undone — x is off the record."
+    },
+    {
+      "file": "app/recipe-detail.tsx",
+      "pattern": "em-dash",
+      "text": "x ingredientx couldn’t be priced — the quantity is too vague to convert. Tap the line to set what it counts as, or mark it “counts as 0”."
+    },
+    {
+      "file": "app/recipe-detail.tsx",
+      "pattern": "em-dash",
+      "text": "x ingredientx aren’t in your food catalog. Add a model key in Settings › Coach and they’ll be worked out automatically — or tap a line to set it yourself."
+    },
+    {
+      "file": "app/recipe-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing here counts toward nutrition — every line is marked “counts as 0”."
+    },
+    {
+      "file": "app/recipe-detail.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing to log — this recipe has no counted ingredient lines."
+    },
+    {
+      "file": "app/recipe-detail.tsx",
+      "pattern": "em-dash",
+      "text": "not counted — logs by name only"
+    },
+    {
+      "file": "app/recipe-detail.tsx",
+      "pattern": "em-dash",
+      "text": "counted — this logs below the real intake."
+    },
+    {
+      "file": "app/recipe-edit.tsx",
+      "pattern": "em-dash",
+      "text": "No ingredient lines yet — a recipe saves without them."
+    },
+    {
+      "file": "app/recipe-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Steps — one per line"
+    },
+    {
+      "file": "app/recipe-folders.tsx",
+      "pattern": "em-dash",
+      "text": "x recipex x unfiled. Unfiled is a place, not a backlog — the book shows every recipe by default."
+    },
+    {
+      "file": "app/recipe-import.tsx",
+      "pattern": "em-dash",
+      "text": "Couldn’t read the shared image — paste the recipe text instead."
+    },
+    {
+      "file": "app/recipe-import.tsx",
+      "pattern": "em-dash",
+      "text": "Couldn’t read that image — paste the recipe text instead."
+    },
+    {
+      "file": "app/recipe-import.tsx",
+      "pattern": "em-dash",
+      "text": "No model key is set (Settings → Coach), so only recipe sites with structured data will import — captions, screenshots and videos need the model."
+    },
+    {
+      "file": "app/recipe-import.tsx",
+      "pattern": "em-dash",
+      "text": "The source didn’t say — set it."
+    },
+    {
+      "file": "app/recipe-import.tsx",
+      "pattern": "em-dash",
+      "text": "No lines left — add one, or save the recipe without them."
+    },
+    {
+      "file": "app/recipe-import.tsx",
+      "pattern": "em-dash",
+      "text": "Steps — one per line"
+    },
+    {
+      "file": "app/recipe-revise.tsx",
+      "pattern": "em-dash",
+      "text": "This recipe is gone — it may have been deleted."
+    },
+    {
+      "file": "app/recipe-revise.tsx",
+      "pattern": "em-dash",
+      "text": "Editing a recipe in words needs a model key — the same one the Coach uses."
+    },
+    {
+      "file": "app/recipe-revise.tsx",
+      "pattern": "em-dash",
+      "text": "This recipe has no ingredient lines yet — there is nothing to change in words."
+    },
+    {
+      "file": "app/recipe-revise.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing changed — the model returned the recipe as it already is. Try a more specific instruction."
+    },
+    {
+      "file": "app/recipe-revise.tsx",
+      "pattern": "em-dash",
+      "text": ", and x rewritten linex will be priced automatically — your food catalog first, a model only for what it can’t reach"
+    },
+    {
+      "file": "app/report-view.tsx",
+      "pattern": "em-dash",
+      "text": "No file system on this runtime — nothing was written."
+    },
+    {
+      "file": "app/report-view.tsx",
+      "pattern": "em-dash",
+      "text": ". The pack still generates — those lines print as recorded blanks rather than guesses. Settings › Profile fills them in."
+    },
+    {
+      "file": "app/reports.tsx",
+      "pattern": "em-dash",
+      "text": "Raw data export — everything, as one JSON file — lives in Settings › Security &amp; data."
+    },
+    {
+      "file": "app/routine-edit.tsx",
+      "pattern": "em-dash",
+      "text": "A rep range runs from 1 to 99, low ≤ high — or leave both blank."
+    },
+    {
+      "file": "app/routine-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Rest is in seconds — keep it under 3600 (an hour), or leave it blank."
+    },
+    {
+      "file": "app/routine-edit.tsx",
+      "pattern": "em-dash",
+      "text": "Workouts you logged from it keep their history — they just lose the link."
+    },
+    {
+      "file": "app/screenings.tsx",
+      "pattern": "em-dash",
+      "text": "more within 6 wk — listed below"
+    },
+    {
+      "file": "app/screenings.tsx",
+      "pattern": "em-dash",
+      "text": "undated — not on the horizon"
+    },
+    {
+      "file": "app/screenings.tsx",
+      "pattern": "em-dash",
+      "text": "Colonoscopy, skin checks, imaging, dental, vision — each with its own cadence."
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "A snapshot exists but this iPhone has no key for it — restore it or enter your recovery code first"
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "No key could be stored — nothing was written"
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "No key on this iPhone — enter your recovery code"
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "This iPhone’s key does not open that snapshot — enter your recovery code"
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "That snapshot was made by a newer version of ARC — update ARC first"
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "Restored — but the key could not be stored. Keep your recovery code."
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "The snapshot is in place on disk. ARC is still showing the data it loaded when it opened — swipe it away from the app switcher and start it again."
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "The Keychain module isn&rsquo;t in this binary, so ARC won&rsquo;t create a key it cannot store — a snapshot nobody can open is worse than no snapshot. This rides the next build too."
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "The snapshot is encrypted on this iPhone before it is written, and the encrypted file is the only thing that reaches your iCloud device backup. Apple stores bytes it cannot read; ARC keeps the key. Photos are not included — the originals are already in your Photos library, which has its own backup."
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "This code unlocks your backup — anyone who has it can read your data."
+    },
+    {
+      "file": "app/settings-backups.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing to write down: the key lives in your iPhone&rsquo;s Keychain and travels inside your iCloud backup, so a restored phone opens its own snapshot automatically (owner call, 2026-08-25). This code is the same key in typeable form — an optional extra copy for the unusual case, like an unencrypted computer backup, where the Keychain can&rsquo;t make the trip."
+    },
+    {
+      "file": "app/settings-coach-usage.tsx",
+      "pattern": "em-dash",
+      "text": "The usage setting could not be read, so the Coach is running Lean — the lowest level — until it can."
+    },
+    {
+      "file": "app/settings-coach-usage.tsx",
+      "pattern": "em-dash",
+      "text": "Estimates: ARC’s own price table applied to the usage Anthropic reported for each call — not your invoice. xx"
+    },
+    {
+      "file": "app/settings-coach.tsx",
+      "pattern": "em-dash",
+      "text": "The Coach runs an honest preview until a key is set — it won’t answer from your data."
+    },
+    {
+      "file": "app/settings-coach.tsx",
+      "pattern": "em-dash",
+      "text": "Key held for this session — a dev build is needed for the Keychain to persist it across launches."
+    },
+    {
+      "file": "app/settings-coach.tsx",
+      "pattern": "em-dash",
+      "text": "Create a key at console.anthropic.com (pay-as-you-go, billed to you). It stays on this device and is sent only on the Coach&rsquo;s own calls to Anthropic — never to ARC."
+    },
+    {
+      "file": "app/settings-garmin.tsx",
+      "pattern": "em-dash",
+      "text": "HRV — the nightly average, its status and your balanced range"
+    },
+    {
+      "file": "app/settings-garmin.tsx",
+      "pattern": "em-dash",
+      "text": "Sleep — score, duration and stages"
+    },
+    {
+      "file": "app/settings-garmin.tsx",
+      "pattern": "em-dash",
+      "text": "Body Battery — high, low and at wake"
+    },
+    {
+      "file": "app/settings-garmin.tsx",
+      "pattern": "em-dash",
+      "text": "Garmin refused the key — it has expired or been revoked. Create a new one and paste it below."
+    },
+    {
+      "file": "app/settings-garmin.tsx",
+      "pattern": "em-dash",
+      "text": "Key held for this session only — this build cannot reach the Keychain."
+    },
+    {
+      "file": "app/settings-garmin.tsx",
+      "pattern": "em-dash",
+      "text": "To make a key: on a computer, sign in at connect.garmin.com and go to Settings › personalApiToken. Choose how long it lasts — 30, 90 or 180 days, or a year — create it, and copy it straight away: Garmin shows it once. Paste it above. Save the terms Garmin shows with the key; they say it is for your own use and must not be shared."
+    },
+    {
+      "file": "app/settings-garmin.tsx",
+      "pattern": "em-dash",
+      "text": "The key stays in this phone&rsquo;s Keychain — never in ARC&rsquo;s database, its backups or its exports, and it does not move to a new phone. ARC calls only personal.connectapi.garmin.com, and only while it is open: a few requests each time, reading the last three days and then older history a month at a time."
+    },
+    {
+      "file": "app/settings-health.tsx",
+      "pattern": "em-dash",
+      "text": "iOS doesn&rsquo;t tell apps whether read access was granted — if data looks missing, check Settings → Privacy &amp; Security → Health → ARC."
+    },
+    {
+      "file": "app/settings-health.tsx",
+      "pattern": "em-dash",
+      "text": "In — Apple Health to ARC. Out — ARC to Apple Health. Incoming data lands in the on-device database and shows up in Data → Wearables, the weight trend and Home&rsquo;s readiness."
+    },
+    {
+      "file": "app/settings-health.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing else is written — no workouts, no meals, no sleep. ARC publishes weight, body fat and waist from the moment you connect, and water from the first sync after it was added; anything recorded before that stays in ARC only. Editing or deleting a weight, body-fat or waist entry here does not change the copy already in Apple Health — remove that in the Health app. A measurement that arrived from Apple Health is marked as such and is never sent back."
+    },
+    {
+      "file": "app/settings-health.tsx",
+      "pattern": "em-dash",
+      "text": "A glass you log here is written to Apple Health as soon as you log it, and undoing or correcting it here changes it there too. Apple Health sends back one total per day with ARC&rsquo;s own glasses left out, so none is counted twice. A glass tapped on the watch and typed here is two glasses — log it in one place. A doubled day is fixed in Data → Water."
+    },
+    {
+      "file": "app/settings-health.tsx",
+      "pattern": "em-dash",
+      "text": "Sends — Garmin Connect writes it to Apple Health, so ARC can read it. Never — it stays in Garmin Connect, and a later sync will not bring it. Unverified — Garmin publishes no answer either way and this has not been checked against a device."
+    },
+    {
+      "file": "app/settings-profile.tsx",
+      "pattern": "em-dash",
+      "text": "That day start isn’t a 24-hour clock time — use HH:MM, e.g. 04:00."
+    },
+    {
+      "file": "app/settings-profile.tsx",
+      "pattern": "em-dash",
+      "text": "That date of birth isn’t valid — use YYYY-MM-DD, e.g. 1990-04-15."
+    },
+    {
+      "file": "app/symptom.tsx",
+      "pattern": "em-dash",
+      "text": "Context for the Coach — triggers, timing, what helped…"
+    },
+    {
+      "file": "app/water.tsx",
+      "pattern": "em-dash",
+      "text": "Only x on record — too little to read as a trend."
+    },
+    {
+      "file": "app/water.tsx",
+      "pattern": "em-dash",
+      "text": "From x — edit it there."
+    },
+    {
+      "file": "app/water.tsx",
+      "pattern": "em-dash",
+      "text": "None set — totals show without a target."
+    },
+    {
+      "file": "app/wearables.tsx",
+      "pattern": "em-dash",
+      "text": "Connect Apple Health in Settings and sleep, recovery, and activity history land here — all on-device."
+    },
+    {
+      "file": "app/wearables.tsx",
+      "pattern": "em-dash",
+      "text": "Connected, but nothing has come through yet. If data looks missing, check Settings → Privacy & Security → Health → ARC — iOS doesn’t tell apps whether read access was granted."
+    },
+    {
+      "file": "app/wearables.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing has come through Apple Health yet — sessions logged in ARC live in the Exercise tab."
+    },
+    {
+      "file": "app/wearables.tsx",
+      "pattern": "em-dash",
+      "text": ", also logged in ARC — the same session"
+    },
+    {
+      "file": "app/workout-import.tsx",
+      "pattern": "em-dash",
+      "text": "Reading a photo needs a model key — set one in Settings › Coach. Everything else about ARC works offline; this is one of the few online features."
+    },
+    {
+      "file": "app/workout-import.tsx",
+      "pattern": "em-dash",
+      "text": "Anything the photo doesn’t say — date, units…"
+    },
+    {
+      "file": "app/workout-live.tsx",
+      "pattern": "em-dash",
+      "text": "A value on x won’t save — it’s past the logger’s limit."
+    },
+    {
+      "file": "app/workout-live.tsx",
+      "pattern": "em-dash",
+      "text": "The duration won’t save — enter whole minutes from 1 to 999, or clear it."
+    },
+    {
+      "file": "app/workout-log.tsx",
+      "pattern": "em-dash",
+      "text": "Reps and weight are optional — leave weight blank for bodyweight work. Stored in kg."
+    },
+    {
+      "file": "app/workout-log.tsx",
+      "pattern": "em-dash",
+      "text": "min — that looks off"
+    },
+    {
+      "file": "app/workout-log.tsx",
+      "pattern": "em-dash",
+      "text": "Saved to today — backdating lands with the workout builder."
+    },
+    {
+      "file": "app/workout-log.tsx",
+      "pattern": "em-dash",
+      "text": "Exercise — Bench press…"
+    },
+    {
+      "file": "app/workout-log.tsx",
+      "pattern": "em-dash",
+      "text": "That set won’t save as typed — fix or clear it."
+    },
+    {
+      "file": "src/components/coach/message-bubble.tsx",
+      "pattern": "em-dash",
+      "text": "The Coach hit its length limit — this reply stops mid-thought."
+    },
+    {
+      "file": "src/components/coach/message-bubble.tsx",
+      "pattern": "em-dash",
+      "text": "Reply cut short — ask the Coach to continue."
+    },
+    {
+      "file": "src/components/coach/message-bubble.tsx",
+      "pattern": "em-dash",
+      "text": ". Those changes are already in your record — only the reply is incomplete, so don’t log them again."
+    },
+    {
+      "file": "src/components/coach/session-key-panel.tsx",
+      "pattern": "em-dash",
+      "text": "Saved to this device&rsquo;s Keychain — it never leaves except on the calls it makes to Anthropic."
+    },
+    {
+      "file": "src/components/exercise/muscle-figure.tsx",
+      "pattern": "em-dash",
+      "text": "Every muscle is fresh — nothing to train around today."
+    },
+    {
+      "file": "src/components/exercise/muscle-figure.tsx",
+      "pattern": "em-dash",
+      "text": "Part inferred from Apple Health workouts —"
+    },
+    {
+      "file": "src/components/home/mission-empty.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing your active protocols run falls on today — either their items are set to other days, "
+    },
+    {
+      "file": "src/components/nutrition/estimate-review.tsx",
+      "pattern": "em-dash",
+      "text": "Applying asks the model again, in words only — the photo is not sent a second time."
+    },
+    {
+      "file": "src/components/nutrition/intake-pace.tsx",
+      "pattern": "em-dash",
+      "text": "x done eating by x — this one reads x"
+    },
+    {
+      "file": "src/components/nutrition/intake-pace.tsx",
+      "pattern": "em-dash",
+      "text": "Usual pace is the median of your last 4 weeks — x days with timed meals."
+    },
+    {
+      "file": "src/components/nutrition/intake-pace.tsx",
+      "pattern": "em-dash",
+      "text": "not paced — timezone changed today"
+    },
+    {
+      "file": "src/components/nutrition/intake-pace.tsx",
+      "pattern": "em-dash",
+      "text": "Nothing is expected before x on the default day — no pace until then"
+    },
+    {
+      "file": "src/components/nutrition/intake-pace.tsx",
+      "pattern": "em-dash",
+      "text": "Timezone changed today, so the hours do not line up with a usual day — no pace is drawn."
+    },
+    {
+      "file": "src/components/nutrition/log-sheet.tsx",
+      "pattern": "em-dash",
+      "text": "Numbers only — leave a field blank if you didn’t track it."
+    },
+    {
+      "file": "src/components/nutrition/repeat-food-offer.tsx",
+      "pattern": "em-dash",
+      "text": "Not now — do not save x"
+    },
+    {
+      "file": "src/components/photos/reading-panel.tsx",
+      "pattern": "em-dash",
+      "text": "Reading a photo needs a model key — the same one the Coach uses."
+    },
+    {
+      "file": "src/components/photos/reading-panel.tsx",
+      "pattern": "em-dash",
+      "text": ", labelled as an AI reading. Discarding writes nothing — and re-reading costs another call."
+    },
+    {
+      "file": "src/components/protocols/cadence-control.tsx",
+      "pattern": "em-dash",
+      "text": "times a week — any days"
+    },
+    {
+      "file": "src/components/reports/preview.tsx",
+      "pattern": "em-dash",
+      "text": "x — outside range"
+    },
+    {
+      "file": "src/components/ui/block.tsx",
+      "pattern": "em-dash",
+      "text": "<Block device=\"x\">. A block gets exactly one device — if a section "
+    },
+    {
+      "file": "src/components/ui/error-boundary.tsx",
+      "pattern": "em-dash",
+      "text": "Your data is safe on this device — nothing is written when a screen fails."
+    },
+    {
+      "file": "src/components/ui/trend-chart.tsx",
+      "pattern": "em-dash",
+      "text": "One reading so far — a trend needs at least two."
+    }
+  ]
+}

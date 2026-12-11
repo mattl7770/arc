@@ -31,6 +31,7 @@
  *
  * Pure; headless-tested in db/coach-proposals.test.mjs.
  */
+import { plainLine } from './plain-voice';
 
 /** One well-formed PROPOSE line. Nothing here is validated against a tool. */
 export type ProposeLine = {
@@ -191,6 +192,9 @@ function cleanProse(raw: string, max: number): string {
     .trim();
   const quoted = /^["“'‘](.*)["”'’]$/.exec(body);
   if (quoted) body = quoted[1]!.trim();
+  // Plain voice (round 4, C8): a draft's why and a brief line are model text
+  // shown as they are, so they pass the same filter as a chat reply.
+  body = plainLine(body);
   return body.length > max ? `${body.slice(0, max - 1).trimEnd()}…` : body;
 }
 
