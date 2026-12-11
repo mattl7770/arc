@@ -104,7 +104,7 @@ function MetricRow({ metric, first }: { metric: MetricReadout; first: boolean })
           <>
             <Text className="font-mono text-[13px] leading-5 text-ink">{metric.metric}</Text>
             <Text className="mt-0.5 font-serif text-[12px] leading-4 text-ink-muted">
-              Not a series ARC records — read qualitatively.
+              Not a series ARC records. Read qualitatively.
             </Text>
           </>
         )}
@@ -159,7 +159,7 @@ function Readout({ readout, concluded }: { readout: ExperimentReadout; concluded
         <SectionLabel label="Excluded days" note={String(readout.excludedDates.length)} />
         <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-secondary">
           {readout.excludedDates.length === 0
-            ? 'None — every day in both windows counts.'
+            ? 'None. Every day in both windows counts.'
             : `Left out of both windows: ${excludedSources}.`}
         </Text>
       </View>

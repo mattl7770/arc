@@ -596,7 +596,7 @@ export function readOffProduct(response: unknown, barcode: string): OffRead | nu
   if (derivedOver) {
     return refuse(
       `Open Food Facts’ per-serving figures don’t fit its ${round1(q ?? 0)} ${basis} ` +
-        'serving — they come to more than the food itself. Add it from the package.'
+        'serving: they come to more than the food itself. Add it from the package.'
     );
   }
 

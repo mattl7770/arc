@@ -159,7 +159,7 @@ export function CadenceControl({
                   which days. Without this the control reads like a weekday list
                   with the days left blank. */}
               <Text className="flex-1 font-label text-[12px] text-ink-secondary">
-                times a week — any days
+                times a week, any days
               </Text>
             </View>
           ) : null}

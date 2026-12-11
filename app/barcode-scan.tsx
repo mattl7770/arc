@@ -358,10 +358,10 @@ export function LabelNotes({
       ? label.doubtful
       : energyLooksWrong(food, { storedRow: true }) || drinkLooksPerServing(food)
   ) {
-    lines.push(`Label data looks inconsistent — check per 100 ${food.basis}.`);
+    lines.push(`Label data looks inconsistent. Check per 100 ${food.basis}.`);
   }
   if (healed)
-    lines.push('Updated from Open Food Facts just now — the saved figures were different.');
+    lines.push('Updated from Open Food Facts just now. The saved figures were different.');
   if (label?.read === 'rescaled') {
     lines.push(
       'Open Food Facts had the per-serving figures in its per-100 column; they were divided by the serving’s size.'
@@ -650,7 +650,7 @@ export default function BarcodeScanScreen() {
     } catch (error) {
       const reason =
         error instanceof OffLookupError
-          ? 'Couldn’t reach Open Food Facts — you may be offline. Add it manually for now.'
+          ? 'Couldn’t reach Open Food Facts. You may be offline. Add it manually for now.'
           : 'Something went wrong looking that up. Add it manually for now.';
       setPhase({ kind: 'notfound', barcode: code, reason });
     } finally {
@@ -848,7 +848,7 @@ export default function BarcodeScanScreen() {
           }}
           className="mt-1.5 min-h-[44px] flex-row items-center gap-3 active:opacity-60">
           <Text className="flex-1 font-serif text-[12px] leading-5 text-ink-muted">
-            The {staleAdd.name} just added used its old figures — Open Food Facts has since
+            The {staleAdd.name} just added used its old figures. Open Food Facts has since
             corrected them. Open the meal to fix it.
           </Text>
           <Ionicons name="chevron-forward" size={16} color={palette.inkMuted} />
@@ -867,7 +867,7 @@ export default function BarcodeScanScreen() {
             <View className="mt-6">
               <Block device="margin">
                 <Text className="font-serif text-[14px] leading-6 text-ink-secondary">
-                  Scanning needs the next app build — the camera isn’t in this one yet. Anything
+                  Scanning needs the next app build. The camera isn’t in this one yet. Anything
                   below can still be logged.
                 </Text>
               </Block>

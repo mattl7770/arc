@@ -117,7 +117,7 @@ export function recommendToday(input: RecommendInput, now: Date = new Date()): R
     const last = daysAgoLabel(best.r.lastStartedAt, now);
     const muscles = topMuscles(best.r.exercises, ledger);
     const base = caution
-      ? `${muscles || 'These muscles'} — still recovering; go lighter or swap if it's flat.`
+      ? `${muscles || 'These muscles'}: still recovering. Go lighter, or swap if it's flat.`
       : `${muscles}${last ? ` · last done ${last}` : ''}`;
     return {
       kind: 'routine',

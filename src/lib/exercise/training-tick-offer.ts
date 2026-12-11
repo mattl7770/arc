@@ -38,7 +38,7 @@ export function trainingTickWords(
     said: `Ticked Training: ${title}`,
     figure: null,
     spoken: `Undo ticking ${title}`,
-    refusal: `Could not untick ${title} — it has changed since.`,
+    refusal: `Could not untick ${title}. It has changed since.`,
   };
 }
 

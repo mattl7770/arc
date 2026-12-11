@@ -382,7 +382,7 @@ export function resolveIngredient(
   const food = getFood(db, foodId);
   if (!food) throw new Error('food not found');
   if (food.kcal_100g === null) {
-    throw new Error(`"${food.name}" has no energy data — it can't resolve an ingredient`);
+    throw new Error(`"${food.name}" has no energy data, so it can't resolve an ingredient`);
   }
   // A recipe line is grams (0047: `recipe_ingredients.grams` was deliberately
   // left alone), so pricing one from a per-100-ML food would multiply a mass by
@@ -526,7 +526,7 @@ export function portionFactor(recipe: RecipeRow, portion: RecipePortion): number
   }
   if ('grams' in portion) {
     if (recipe.total_weight_g === null) {
-      throw new Error('this recipe has no cooked weight — log by servings');
+      throw new Error('this recipe has no cooked weight. Log by servings');
     }
     if (!(portion.grams > 0)) throw new Error('grams must be > 0');
     return portion.grams / recipe.total_weight_g;

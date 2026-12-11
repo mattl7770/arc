@@ -452,12 +452,12 @@ export function aiDoorCopy(input: {
   const typed = input.query.trim();
   if (!input.available) {
     return {
-      lead: 'Adding with AI needs a model key — set one in the Coach settings.',
+      lead: 'Adding with AI needs a model key. Set one in the Coach settings.',
       spoken: 'Add with AI, unavailable: no model key',
       enabled: false,
     };
   }
-  const review = 'AI can write the catalog entry — you review it before it’s saved.';
+  const review = 'AI can write the catalog entry. You review it before it’s saved.';
   if (typed === '') {
     return {
       lead: `Not in the catalog? ${review}`,

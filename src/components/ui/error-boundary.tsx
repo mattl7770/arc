@@ -67,7 +67,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 it, and the one that closed it restated the button below; both
                 were cut by the owner as explanatory copy on 2026-08-11. */}
             <Text className="mt-2.5 font-serif text-[15px] leading-6 text-ink-secondary">
-              Your data is safe on this device — nothing is written when a screen fails.
+              Your data is safe on this device. Nothing is written when a screen fails.
             </Text>
 
             <Pressable

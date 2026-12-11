@@ -39,7 +39,7 @@ function wrap(db: OpDb): Database & MigrationExecutor {
     // handle and die with an inscrutable "out of memory". Refuse with the one
     // sentence that names the actual fix instead.
     if (db !== rawCached) {
-      throw new Error('ARC’s database was restored — close and reopen ARC to finish.');
+      throw new Error('ARC’s database was restored. Close and reopen ARC to finish.');
     }
     return db.executeSync(sql, params as Parameters<OpDb['executeSync']>[1]);
   };

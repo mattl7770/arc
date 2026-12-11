@@ -46,7 +46,7 @@ export default function NotFoundScreen() {
           {/* The opening sentence restated the headline above it and was cut by
               the owner as explanatory copy on 2026-08-11. */}
           <Text className="mt-2.5 font-serif text-[15px] leading-6 text-ink-secondary">
-            Nothing was lost — every log, protocol and lab on this device is exactly where you left
+            Nothing was lost. Every log, protocol and lab on this device is where you left
             it.
           </Text>
 

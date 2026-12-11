@@ -1264,7 +1264,7 @@ console.log('18. a catalog food edited on its own screen — what changes, and w
   // THE CONSEQUENCE above Save, from foodUsage.
   const usage = foodUsage(db, id);
   foodEditConsequence(usage, false) ===
-    'Changes the catalog entry only — it is used by 1 meal, which keeps its own numbers. What you add from now on uses the new figures.' &&
+    'Changes the catalog entry only. It is used by 1 meal, which keeps its own numbers. What you add from now on uses the new figures.' &&
   foodEditConsequence({ meals: 0, templates: 0, recipes: 0, counted: 0 }, false) ===
     'Changes the catalog entry. Nothing logged uses it yet.' &&
   /2 items counted in its serving will read the new serving name/.test(

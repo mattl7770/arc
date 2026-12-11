@@ -986,21 +986,21 @@ export type ReminderDelivery = {
 
 const DELIVERY_NOTE: Record<ReminderDeliveryReason, string> = {
   scheduled:
-    'Saved, and an OS notification is scheduled for it — it will fire at that time even if the app is closed.',
+    'Saved, and an OS notification is scheduled for it. It will fire at that time even if the app is closed.',
   'no-time':
     'Saved with no time, so there is nothing to schedule against: it surfaces in the app only, with no phone alert.',
   'no-anchor-date':
-    'Saved, but a weekly reminder needs an anchor date to schedule against, so no phone alert was scheduled — it surfaces in the app only.',
+    'Saved, but a weekly reminder needs an anchor date to schedule against, so no phone alert was scheduled. It surfaces in the app only.',
   // Covers both an explicitly back-dated one-off and a legacy row whose day was
   // never resolved — in either case there is no future moment left to schedule.
   'moment-passed':
-    'Saved, but that moment is already past, so no phone alert was scheduled — it surfaces in the app only.',
+    'Saved, but that moment is already past, so no phone alert was scheduled. It surfaces in the app only.',
   'module-unavailable':
-    'Saved, but this build cannot schedule OS notifications, so no phone alert will fire — it surfaces in the app only.',
+    'Saved, but this build cannot schedule OS notifications, so no phone alert will fire. It surfaces in the app only.',
   'permission-not-granted':
-    'Saved, but notification permission is not granted, so no phone alert will fire — it surfaces in the app only. Notifications for ARC can be turned on in iOS Settings.',
+    'Saved, but notification permission is not granted, so no phone alert will fire. It surfaces in the app only. Notifications for ARC can be turned on in iOS Settings.',
   'schedule-failed':
-    'Saved, but scheduling the OS notification failed, so no phone alert will fire — it surfaces in the app only.',
+    'Saved, but scheduling the OS notification failed, so no phone alert will fire. It surfaces in the app only.',
   'not-active':
     'Saved, but it is not an active reminder, so nothing was scheduled and it will not surface.',
 };

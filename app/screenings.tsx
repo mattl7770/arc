@@ -497,10 +497,10 @@ function HorizonAxis({ horizon, today }: { horizon: Horizon; today: string }) {
           <Divider />
           <View className="gap-1">
             {horizon.hidden > 0 ? (
-              <HorizonNote count={horizon.hidden} text="more within 6 wk — listed below" />
+              <HorizonNote count={horizon.hidden} text="more within 6 wk, listed below" />
             ) : null}
             {horizon.undated > 0 ? (
-              <HorizonNote count={horizon.undated} text="undated — not on the horizon" />
+              <HorizonNote count={horizon.undated} text="undated, not on the horizon" />
             ) : null}
           </View>
         </View>
@@ -687,7 +687,7 @@ export default function ScreeningsScreen() {
               The preventive ledger
             </Text>
             <Text className="mt-1 font-serif text-[12.5px] leading-5 text-ink-secondary">
-              Colonoscopy, skin checks, imaging, dental, vision — each with its own cadence.
+              Colonoscopy, skin checks, imaging, dental, vision. Each has its own cadence.
             </Text>
           </Block>
         </View>

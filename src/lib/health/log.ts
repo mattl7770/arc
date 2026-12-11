@@ -215,7 +215,7 @@ function workoutHrNote(entry: HealthMetricLog): string | null {
   }
   if (entry.returned > 0 && entry.rows === 0) {
     parts.push(
-      'A blank can also mean the read grant was declined — iOS never tells ARC. Check Settings → Privacy & Security → Health → ARC → Heart Rate before reading a zero as a fact about your watch.'
+      'A blank can also mean the read grant was declined. iOS never tells ARC. Check Settings → Privacy & Security → Health → ARC → Heart Rate before reading a zero as a fact about your watch.'
     );
   }
   if (entry.detail) parts.push(entry.detail);
@@ -268,7 +268,7 @@ export function publishNote(publish: HealthPublishLog): string {
     // Two walks share this flag since 2026-09-21, and they arm at different
     // times — weight's in August, water's on the first pass after the build
     // that carries it — so the sentence names neither moment, only the rule.
-    return 'Armed — what you record from now on will publish. Anything recorded before this stays in ARC.';
+    return 'Armed. What you record from now on will publish. Anything recorded before this stays in ARC.';
   }
   if (publish.stalled) {
     return 'Apple Health refused a write, so the pass stopped and will retry from the same place. Check Settings → Privacy & Security → Health → ARC.';

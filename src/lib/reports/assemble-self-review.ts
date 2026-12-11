@@ -279,8 +279,8 @@ function assembleAdherence(
       // user has pending items on today's mission. Name the clip instead.
       empty:
         accEnd < period.start
-          ? 'This period holds only today, and adherence is scored on complete days — a two-hour-old day is not a day.'
-          : 'No protocol was active this period — nothing was scheduled, so nothing is being scored.',
+          ? 'This period holds only today. Adherence is scored on complete days, and today is not complete yet.'
+          : 'No protocol was active this period. Nothing was scheduled, so nothing is being scored.',
       provenance,
       rows: [],
       totals: null,
@@ -349,7 +349,7 @@ function assembleAdherence(
       ? null
       : `${joinList(
           [...excusal.byReason.entries()].map(([reason, days]) => plural(days, `${reason} day`))
-        )} — skips on those days are excused, not missed. A day can have more than one reason.`;
+        )}. Skips on those days are excused, not missed. A day can have more than one reason.`;
 
   return {
     title: 'Adherence',
@@ -360,7 +360,7 @@ function assembleAdherence(
     excusedNote,
     reconciliation:
       'Completed + partial + skipped + excused + unmarked equals planned, on every row. ' +
-      'The percentage is completions over accountable items — planned minus excused. ' +
+      'The percentage is completions over accountable items (planned minus excused). ' +
       'Unmarked items were never answered either way; they are counted against the ' +
       'period rather than assumed done or assumed skipped.',
   };
@@ -630,7 +630,7 @@ function assembleNutrition(db: Database, period: Period, accEnd: string): Nutrit
       ? null
       : `${plural(excludedDays.size, 'logged day')} carried a meal that was never fully ` +
         'priced; each is excluded from the average of any metric that meal left unpriced ' +
-        '(a day still counts toward the metrics it did price — the exclusion is per ' +
+        '(a day still counts toward the metrics it did price; the exclusion is per ' +
         'metric, not per day). The days are still logged; their totals are known-partial.';
 
   return {
@@ -742,14 +742,14 @@ function assembleRecovery(db: Database, period: Period, accEnd: string): Recover
     } else if (priorAvg == null) {
       verdict = `Nothing recorded in the window before this one (${period.prior.rangeLabel}), so there is nothing to compare against.`;
     } else if (comparison == null) {
-      verdict = `Too few readings to compare — ${spec.gate.minPerWindow} a side are needed.`;
+      verdict = `Too few readings to compare. ${spec.gate.minPerWindow} a side are needed.`;
     } else if (!comparison.significant) {
       verdict = 'Within your normal variation.';
     } else {
       const up = comparison.changePct > 0;
       const good = up === spec.upIsGood;
       verdict =
-        `${up ? 'Up' : 'Down'} ${pct(comparison.changePct)} on the window before — ` +
+        `${up ? 'Up' : 'Down'} ${pct(comparison.changePct)} on the window before, ` +
         `${good ? 'the direction you want' : 'worth watching'}. ` +
         'The gap is larger than your normal day-to-day variation.';
     }

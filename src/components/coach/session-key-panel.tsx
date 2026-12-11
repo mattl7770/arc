@@ -149,7 +149,7 @@ export function SessionKeyPanel({ keySet }: { keySet: boolean }) {
         </View>
 
         <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
-          Saved to this device&rsquo;s Keychain — it never leaves except on the calls it makes to
+          Saved to this device&rsquo;s Keychain. It never leaves except on the calls it makes to
           Anthropic.
         </Text>
 

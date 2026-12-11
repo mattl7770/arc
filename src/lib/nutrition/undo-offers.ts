@@ -61,7 +61,7 @@ export function removeItemWithUndo(db: Database, itemId: string): TakenMealItems
     scope: { on: 'meal', mealId: taken.mealId },
     // The same words as a draft row's × on the estimate review (review-undo.ts).
     ...removalWords(taken.name, taken.kcal),
-    refusal: `Could not put ${taken.name} back — the meal has changed since.`,
+    refusal: `Could not put ${taken.name} back. The meal has changed since.`,
     undo: () => restoreMealItems(db, taken),
     // Items own no files: closing the window has nothing left to finish.
     settle: () => {},
@@ -118,7 +118,7 @@ export function combineWithUndo(
     said: `Combined ${combined.count} meals into ${combined.name}`,
     figure: null,
     spoken: `Undo combining ${combined.count} meals into ${combined.name}`,
-    refusal: `Could not split ${combined.name} back into ${combined.count} meals — it has changed since they were combined.`,
+    refusal: `Could not split ${combined.name} back into ${combined.count} meals. It has changed since they were combined.`,
     undo: () => uncombineMeals(db, combined),
     // A combine deletes no file — its photos moved, and move back.
     settle: () => {},
@@ -198,7 +198,7 @@ export function joinNearbyMealWithUndo(
     said: `Added to ${combined.name}`,
     figure: time,
     spoken: `Undo adding ${created.name} to ${combined.name}`,
-    refusal: `Could not split ${created.name} back out — ${combined.name} has changed since.`,
+    refusal: `Could not split ${created.name} back out: ${combined.name} has changed since.`,
     undo: () => uncombineMeals(db, combined),
     // A join deletes no file — a photo moved with its meal, and moves back.
     settle: () => {},

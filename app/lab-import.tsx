@@ -257,7 +257,7 @@ export default function LabImportScreen() {
       console.warn('[lab-import] save failed', error);
       setPhase({
         kind: 'error',
-        message: 'Couldn’t save those results. Your review is still here — try again.',
+        message: 'Couldn’t save those results. Your review is still here. Try again.',
         recoverable: true,
       });
     }
@@ -271,7 +271,7 @@ export default function LabImportScreen() {
           <StackHeader title="Import a lab report" />
         </View>
         <Text className="mt-3 font-serif text-[14px] leading-6 text-ink-secondary">
-          Reading a lab PDF needs a model key — the same one the Coach uses.
+          Reading a lab PDF needs a model key, the same one the Coach uses.
         </Text>
         <View className="mt-4">
           <Block device="margin">
@@ -295,7 +295,7 @@ export default function LabImportScreen() {
         <View className="mt-3">
           <Text className="font-serif text-[14px] leading-6 text-ink-secondary">
             Pick the PDF you downloaded from Function Health. It’s read once to pull out your
-            biomarker values — then you review every one before anything is saved.
+            biomarker values. Then you review every one before anything is saved.
           </Text>
 
           {/* The one accent in this phase: the only action that does anything. */}
@@ -324,7 +324,7 @@ export default function LabImportScreen() {
           </Pressable>
           {!pickerReady ? (
             <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
-              The file picker needs a native build — it won’t open in this preview.
+              The file picker needs a native build. It won’t open in this preview.
             </Text>
           ) : null}
 
@@ -393,7 +393,7 @@ export default function LabImportScreen() {
             {!dateOk ? (
               <Text className="mt-1.5 font-serif text-[12.5px] leading-5 text-ink-secondary">
                 {collectedOn === ''
-                  ? 'No draw date was found in the report — enter the date the blood was taken.'
+                  ? 'No draw date was found in the report. Enter the date the blood was taken.'
                   : 'Enter the draw date as YYYY-MM-DD (it can’t be in the future).'}
               </Text>
             ) : null}
@@ -498,13 +498,13 @@ export default function LabImportScreen() {
                         {m.status === 'unit_conflict' ? (
                           <Text className="mt-1.5 font-serif text-[12.5px] leading-5 text-ink-secondary">
                             Reported in {m.reportedUnit}, but ARC tracks this in {m.unit}, and these
-                            two don’t convert. Left out — add it by hand if you know the conversion.
+                            two don’t convert. Left out. Add it by hand if you know the conversion.
                           </Text>
                         ) : null}
                         {m.status === 'duplicate' ? (
                           <Text className="mt-1.5 font-serif text-[12.5px] leading-5 text-ink-secondary">
                             This marker already appears above. Reports repeat markers across
-                            sections — only one value can be stored per report.
+                            sections, and only one value can be stored per report.
                           </Text>
                         ) : null}
                         {m.qualifier && m.status !== 'converted' ? (
@@ -515,7 +515,7 @@ export default function LabImportScreen() {
                         ) : null}
                         {value === null ? (
                           <Text className="mt-1.5 font-serif text-[12.5px] leading-5 text-ink-secondary">
-                            Not a number — fix it or leave it out.
+                            Not a number. Fix it or leave it out.
                           </Text>
                         ) : null}
                       </View>

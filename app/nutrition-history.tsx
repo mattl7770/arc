@@ -264,7 +264,7 @@ function DayMealRow({
             </Text>
           ) : meal.kcal == null ? (
             <Text className="mt-0.5 font-serif text-[13px] leading-5 text-ink-secondary">
-              Nothing recorded — tap to fill it in
+              Nothing recorded. Tap to fill it in
             </Text>
           ) : detail !== '' ? (
             <Text
@@ -502,7 +502,7 @@ export default function NutritionHistoryScreen() {
                   itemCount={view.itemCounts[meal.id] ?? 0}
                   estimateLine={
                     view.pendingEstimates.has(meal.id)
-                      ? (view.pendingEstimateLines[meal.id] ?? 'Estimate pending — offline')
+                      ? (view.pendingEstimateLines[meal.id] ?? 'Estimate pending (offline)')
                       : null
                   }
                   first={index === 0}

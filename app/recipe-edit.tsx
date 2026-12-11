@@ -184,7 +184,7 @@ export default function RecipeEditScreen() {
               left blank: a recipe with no lines still saves. */}
           {lines.length === 0 ? (
             <Text className="mb-2 font-serif text-[13px] leading-5 text-ink-secondary">
-              No ingredient lines yet — a recipe saves without them.
+              No ingredient lines yet. A recipe saves without them.
             </Text>
           ) : null}
           {lines.map((line, index) => (
@@ -225,7 +225,7 @@ export default function RecipeEditScreen() {
       </View>
 
       <View className="mt-7">
-        <SectionLabel label="Steps — one per line" />
+        <SectionLabel label="Steps (one per line)" />
         <TextInput
           accessibilityLabel="Steps"
           value={stepsText}

@@ -310,7 +310,7 @@ function ProtocolEditor({
     return (
       <Screen>
         <View className="pt-2">
-          <StackHeader title="Edit Protocol" parent="Protocols" />
+          <StackHeader title="Edit protocol" parent="Protocols" />
         </View>
         <Text className="mt-3 font-serif text-[13px] leading-5 text-ink-muted">
           This protocol no longer exists.
@@ -366,7 +366,7 @@ function ProtocolEditor({
     [
       !named && editing ? 'A protocol needs a name.' : null,
       !titlesKept ? 'An item needs a name. To take one out, use its ×.' : null,
-      !timesValid ? 'Times read as HH:MM, e.g. 07:30 — or leave them blank.' : null,
+      !timesValid ? 'Times read as HH:MM, e.g. 07:30, or leave them blank.' : null,
       !lengthsValid ? 'Every phase but the last needs a length in whole days.' : null,
       !startValid ? 'The start date reads as YYYY-MM-DD, e.g. 2026-09-01.' : null,
     ].find((line) => line !== null) ?? null;
@@ -499,7 +499,7 @@ function ProtocolEditor({
     if (!detail) return;
     Alert.alert(
       'Delete this protocol?',
-      'Its versions are deleted with it. Anything already logged keeps its history — entries stay, just unlinked.',
+      'Its versions are deleted with it. Anything already logged keeps its history. Entries stay, unlinked.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -532,7 +532,7 @@ function ProtocolEditor({
     <Screen scroll scrollRef={scrollRef}>
       <View className="pt-2">
         <StackHeader
-          title={editing ? 'Edit Protocol' : 'New Protocol'}
+          title={editing ? 'Edit protocol' : 'New protocol'}
           parent={detail ? detail.protocol.name : 'Protocols'}
         />
       </View>
@@ -761,7 +761,7 @@ function ProtocolEditor({
             <FormField
               value={changeNotes}
               onChange={setChangeNotes}
-              placeholder="Why this revision — dropped X, moved Y earlier…"
+              placeholder="Why this revision: dropped X, moved Y earlier…"
               multiline
               accessibilityLabel="Change notes"
             />
@@ -900,7 +900,7 @@ function ItemRow({
             <FormField
               value={item.dose}
               onChange={(next) => onChange({ dose: next })}
-              placeholder="Dose or how-to — 5 g, with food"
+              placeholder="Dose or how-to, e.g. 5 g with food"
               accessibilityLabel="Dose or how-to"
             />
           </View>
@@ -912,7 +912,7 @@ function ItemRow({
             <FormField
               value={item.why}
               onChange={(next) => onChange({ why: next })}
-              placeholder="Why this is here — the line Home prints under it"
+              placeholder="Why this is here (Home prints it under the item)"
               multiline
               accessibilityLabel="Why this item is here"
             />

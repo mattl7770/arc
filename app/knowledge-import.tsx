@@ -189,7 +189,7 @@ export default function KnowledgeImportScreen() {
               the model drafted it, the user owns it. */}
           <View className="mt-5">
             <Text className="font-serif text-[13px] leading-5 text-ink-secondary">
-              Read it before it saves. This is what the source commits to, in ARC’s voice — edit
+              Read it before it saves. This is what the source commits to, in ARC’s voice. Edit
               anything that isn’t right.
             </Text>
           </View>
@@ -264,7 +264,7 @@ export default function KnowledgeImportScreen() {
                   ? `${hostOf(phase.draft.source_url) ?? phase.draft.source_url}${
                       phase.draft.source_author ? ` · ${phase.draft.source_author}` : ''
                     }`
-                  : (phase.draft.source_author ?? 'Pasted text — no source link')}
+                  : (phase.draft.source_author ?? 'Pasted text, no source link')}
               </Text>
               {phase.draft.source_url ? (
                 <Text className="mt-1 font-mono text-[11px] leading-4 text-ink-muted">
@@ -335,7 +335,7 @@ export default function KnowledgeImportScreen() {
               <Text className="font-serif text-[14px] leading-6 text-ink">{phase.message}</Text>
               {phase.suggestPaste ? (
                 <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-secondary">
-                  Open the article, copy its text, and paste it below — that path doesn’t depend on
+                  Open the article, copy its text, and paste it below. That path doesn’t depend on
                   the site letting ARC read it.
                 </Text>
               ) : null}
@@ -405,8 +405,8 @@ export default function KnowledgeImportScreen() {
               />
               <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
                 ARC fetches the page once, reads its text, and never stores the page itself. Sites
-                behind a paywall or a consent wall won’t hand anything over — paste is the answer
-                there.
+                behind a paywall or a consent wall won’t hand anything over. Paste the text for
+                those.
               </Text>
             </View>
           ) : (
@@ -425,7 +425,7 @@ export default function KnowledgeImportScreen() {
               />
               {text.trim() !== '' && text.trim().length < 200 ? (
                 <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
-                  That’s a headline’s worth of text. Paste the article body — ARC won’t invent an
+                  That’s a headline’s worth of text. Paste the article body. ARC won’t invent an
                   entry from a title.
                 </Text>
               ) : null}

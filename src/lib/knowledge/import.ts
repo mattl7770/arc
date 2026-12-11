@@ -62,7 +62,7 @@ export type KnowledgeDraft = {
 /** No model key configured. The UI points at Coach settings AND offers paste. */
 export class KnowledgeImportUnavailableError extends Error {
   constructor() {
-    super('Article import needs a model key — set one in the Coach settings.');
+    super('Article import needs a model key. Set one in the Coach settings.');
     this.name = 'KnowledgeImportUnavailableError';
   }
 }
@@ -97,7 +97,7 @@ export class NoKnowledgeFoundError extends Error {
     super(
       reason && reason.trim() !== ''
         ? reason
-        : 'There’s nothing substantive to save here — open the article, copy its text, and paste it in.'
+        : 'There’s nothing substantive to save here. Open the article, copy its text, and paste it in.'
     );
     this.name = 'NoKnowledgeFoundError';
   }
@@ -178,7 +178,7 @@ export async function fetchArticle(
       response = await fetchImpl(url, { signal: controller.signal });
     } catch (e) {
       if (signal?.aborted) throw e;
-      throw new KnowledgeFetchError('offline', 'Couldn’t reach the site — check the connection.');
+      throw new KnowledgeFetchError('offline', 'Couldn’t reach the site. Check the connection.');
     }
     if (response.status === 404 || response.status === 410) {
       throw new KnowledgeFetchError('not-found', 'That page doesn’t exist (404).');
@@ -211,13 +211,13 @@ export async function fetchArticle(
     } catch {
       throw new KnowledgeFetchError(
         'no-content',
-        'The page couldn’t be read into article text — paste the text instead.'
+        'The page couldn’t be read into article text. Paste the text instead.'
       );
     }
     if (text.length < MIN_ARTICLE_CHARS) {
       throw new KnowledgeFetchError(
         'no-content',
-        'The page had no readable article text — it may be paywalled or behind a consent wall.'
+        'The page had no readable article text. It may be paywalled or behind a consent wall.'
       );
     }
     return { text, url: response.url || url, title: meta.title, author: attributionFrom(meta) };
@@ -343,7 +343,7 @@ export function parseKnowledgeExtraction(replyText: string): ParsedKnowledgeExtr
   const title = str(obj.title);
   if (!body || body.length < 120) {
     throw new NoKnowledgeFoundError(
-      'The source didn’t carry enough substance for an entry — paste the article text instead.'
+      'The source didn’t carry enough substance for an entry. Paste the article text instead.'
     );
   }
   if (!title) {
@@ -450,6 +450,6 @@ export async function importKnowledge(
     // answer where a blank is not.
     source_note: extracted.caveats
       ? `Pasted text. ${extracted.caveats}`
-      : 'Pasted text — no source link.',
+      : 'Pasted text, no source link.',
   };
 }

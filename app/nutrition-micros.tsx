@@ -123,7 +123,7 @@ export default function NutritionMicrosScreen() {
           this screen's. */}
       {recorded === 0 ? (
         <Text className="mt-6 font-serif text-[14px] leading-6 text-ink-secondary">
-          Nothing recorded yet today — only catalog foods and estimates carry micronutrients.
+          Nothing recorded yet today. Only catalog foods and estimates carry micronutrients.
         </Text>
       ) : (
         <>

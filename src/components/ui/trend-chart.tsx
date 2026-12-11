@@ -57,7 +57,7 @@ export function DailyTrendChart({
       <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-secondary">
         {readings === 0
           ? 'No readings in this window yet.'
-          : 'One reading so far — a trend needs at least two.'}
+          : 'One reading so far. A trend needs at least two.'}
       </Text>
     );
   }

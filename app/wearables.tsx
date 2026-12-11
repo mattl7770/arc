@@ -203,8 +203,8 @@ export default function WearablesScreen() {
               {!supported
                 ? 'The HealthKit module rides the next dev build. Connect Apple Health once it lands.'
                 : !enabled
-                  ? 'Connect Apple Health in Settings and sleep, recovery, and activity history land here — all on-device.'
-                  : 'Connected, but nothing has come through yet. If data looks missing, check Settings → Privacy & Security → Health → ARC — iOS doesn’t tell apps whether read access was granted.'}
+                  ? 'Connect Apple Health in Settings and sleep, recovery, and activity history land here, all on-device.'
+                  : 'Connected, but nothing has come through yet. If data looks missing, check Settings → Privacy & Security → Health → ARC. iOS doesn’t tell apps whether read access was granted.'}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -259,7 +259,7 @@ export default function WearablesScreen() {
           <View className="mt-1">
             {workouts.length === 0 ? (
               <Text className="py-3 font-serif text-[13px] leading-5 text-ink-muted">
-                Nothing has come through Apple Health yet — sessions logged in ARC live in the
+                Nothing has come through Apple Health yet. Sessions logged in ARC live in the
                 Exercise tab.
               </Text>
             ) : (
@@ -272,7 +272,7 @@ export default function WearablesScreen() {
                       workout.avgHr !== null && workout.maxHr !== null
                         ? `, average heart rate ${workout.avgHr}, peak ${workout.maxHr} beats per minute`
                         : ''
-                    }${workout.loggedInArc ? ', also logged in ARC — the same session' : ''}.`}
+                    }${workout.loggedInArc ? ', also logged in ARC (same session)' : ''}.`}
                     className="min-h-[44px] flex-row items-center gap-3 py-3">
                     <View className="flex-1">
                       <Text className="font-serif text-[15px] text-ink">

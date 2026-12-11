@@ -199,7 +199,7 @@ export default function AppointmentFormScreen() {
               control half the time (src/components/ui/stack-header.tsx). */}
           <StackHeader
             title={
-              editingId ? 'Edit Appointment' : prefill ? 'Book Appointment' : 'Add Appointment'
+              editingId ? 'Edit appointment' : prefill ? 'Book appointment' : 'Add appointment'
             }
           />
         </View>

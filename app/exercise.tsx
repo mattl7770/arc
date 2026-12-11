@@ -718,7 +718,7 @@ export default function ExerciseScreen() {
             <SectionLabel label="From your watch" note={String(blanks.length)} />
             <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-secondary">
               Apple Health recorded these as strength sessions. ARC won&rsquo;t guess which muscles
-              they worked — add the sets and they join your history.
+              they worked. Add the sets and they join your history.
             </Text>
             <View className="mt-1">
               {blanks.map((blank, index) => (
@@ -1114,7 +1114,7 @@ function WeeklyVolume({ volume }: { volume: MuscleVolume[] }) {
       ) : null}
       {under.length === 0 && over.length === 0 ? (
         <Text className="mt-1.5 font-serif text-[13px] leading-5 text-ink-secondary">
-          On track — every trained muscle is inside its productive range this week.
+          On track: every trained muscle is inside its productive range this week.
         </Text>
       ) : null}
     </Block>

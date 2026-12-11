@@ -333,7 +333,7 @@ export default function WorkoutImportScreen() {
               <View className="mt-4">
                 <Block device="margin">
                   <Text className="font-serif text-[13px] leading-5 text-ink-secondary">
-                    Reading a photo needs a model key — set one in Settings › Coach. Everything else
+                    Reading a photo needs a model key. Set one in Settings › Coach. Everything else
                     about ARC works offline; this is one of the few online features.
                   </Text>
                 </Block>
@@ -346,7 +346,7 @@ export default function WorkoutImportScreen() {
                 <TextInput
                   value={note}
                   onChangeText={setNote}
-                  placeholder="Anything the photo doesn’t say — date, units…"
+                  placeholder="Anything the photo doesn’t say: date, units…"
                   placeholderTextColor={palette.inkMuted}
                   className="py-2.5 font-serif text-[14px] text-ink"
                   accessibilityLabel="Context for the import"

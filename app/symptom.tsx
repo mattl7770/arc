@@ -86,7 +86,7 @@ export default function SymptomScreen() {
   return (
     <Screen scroll>
       <View className="pt-2">
-        <StackHeader title="Log Symptom" />
+        <StackHeader title="Log symptom" />
       </View>
 
       {/* Common symptoms — fill the name */}
@@ -167,7 +167,7 @@ export default function SymptomScreen() {
         <TextInput
           value={note}
           onChangeText={setNote}
-          placeholder="Context for the Coach — triggers, timing, what helped…"
+          placeholder="Context for the Coach: triggers, timing, what helped…"
           placeholderTextColor={palette.inkMuted}
           multiline
           className={`mt-2 max-h-28 min-h-[64px] leading-5 ${INPUT}`}

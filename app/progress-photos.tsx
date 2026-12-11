@@ -284,7 +284,7 @@ export default function ProgressPhotosScreen() {
                 <Text className="font-label text-[15px] text-ink-muted">Add photos</Text>
               </Pressable>
               <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
-                Choosing photos rides the next app build — the photo-library module isn’t in this
+                Choosing photos needs the next app build. The photo-library module isn’t in this
                 one yet. Everything already imported still opens.
               </Text>
             </View>
@@ -297,7 +297,7 @@ export default function ProgressPhotosScreen() {
           <Block device="margin">
             {/* The spec's authored empty, §4, verbatim in substance. */}
             <Text className="font-serif text-[14px] leading-6 text-ink-secondary">
-              No photos yet. Photograph yourself in the iOS Camera app — front, side, back — then
+              No photos yet. Photograph yourself in the iOS Camera app (front, side, back), then
               bring them in here. ARC keeps a working copy; your originals stay in Photos.
             </Text>
           </Block>
@@ -345,7 +345,7 @@ export default function ProgressPhotosScreen() {
                     ? 'Pick two photos to compare. Same pose reads best.'
                     : selected.length === 1
                       ? 'One picked. Pick a second.'
-                      : 'Two picked — they’ll be shown oldest first.'}
+                      : 'Two picked. They’ll be shown oldest first.'}
                 </Text>
               </Block>
               {selected.length === 2 ? (
@@ -368,7 +368,7 @@ export default function ProgressPhotosScreen() {
               <Block device="margin">
                 <Text className="font-serif text-[14px] leading-6 text-ink-secondary">
                   No {pose ? poseLabel(pose).toLowerCase() : ''} photos yet. The other poses are
-                  still there — tap All.
+                  still there. Tap All.
                 </Text>
               </Block>
             </View>

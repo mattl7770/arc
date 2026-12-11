@@ -677,10 +677,10 @@ export default function RecipeDetailScreen() {
                 : isRecipePricingAvailable()
                   ? `${nutrition.unresolvedCount} ingredient${
                       nutrition.unresolvedCount === 1 ? '' : 's'
-                    } couldn’t be priced — the quantity is too vague to convert. Tap the line to set what it counts as, or mark it “counts as 0”.`
+                    } couldn’t be priced. The quantity is too vague to convert. Tap the line to set what it counts as, or mark it “counts as 0”.`
                   : `${nutrition.unresolvedCount} ingredient${
                       nutrition.unresolvedCount === 1 ? '' : 's'
-                    } aren’t in your food catalog. Add a model key in Settings › Coach and they’ll be worked out automatically — or tap a line to set it yourself.`}
+                    } aren’t in your food catalog. Add a model key in Settings › Coach and they’ll be worked out automatically, or tap a line to set it yourself.`}
             </Text>
           ) : (
             /* The gate has two halves, and this is the other one: every line is
@@ -688,7 +688,7 @@ export default function RecipeDetailScreen() {
                water, salt and pepper. Saying "0 ingredients unresolved" there
                told the user to fix a list with nothing wrong in it. */
             <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
-              Nothing here counts toward nutrition — every line is marked “counts as 0”.
+              Nothing here counts toward nutrition. Every line is marked “counts as 0”.
             </Text>
           )}
 
@@ -1301,7 +1301,7 @@ function LogSheet({
     // null = nothing loggable (no lines, or all negligible) — a silent
     // back-navigation here would fake a success the day's record never saw.
     if (result === null) {
-      setLogError('Nothing to log — this recipe has no counted ingredient lines.');
+      setLogError('Nothing to log. This recipe has no counted ingredient lines.');
       return;
     }
     onDone();
@@ -1471,7 +1471,7 @@ function LogSheet({
                         </Text>
                       ) : (
                         <Text className="mt-0.5 font-serif text-[12px] leading-4 text-ink-secondary">
-                          not counted — logs by name only
+                          not counted, logs by name only
                         </Text>
                       )}
                     </View>
@@ -1494,7 +1494,7 @@ function LogSheet({
       {uncountedCount > 0 ? (
         <Text className="mt-3 font-serif text-[13px] leading-5 text-ink-secondary">
           {uncountedCount} ingredient
-          {uncountedCount === 1 ? ' isn’t' : 's aren’t'} counted — this logs below the real intake.
+          {uncountedCount === 1 ? ' isn’t' : 's aren’t'} counted, so this logs below the real intake.
         </Text>
       ) : null}
 

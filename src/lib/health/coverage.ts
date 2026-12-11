@@ -73,7 +73,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: "Home's Recovery pillar — today against a 30-day baseline",
     garmin: 'no',
     garminNote:
-      "Garmin exports no overnight HRV to Apple Health in any form — not SDNN, not RMSSD. A years-old feature request is still open. Settings › Garmin brings the band's overnight HRV in directly; without it, Recovery falls back to resting heart rate.",
+      "Garmin exports no overnight HRV to Apple Health in any form, neither SDNN nor RMSSD. A years-old feature request is still open. Settings › Garmin brings the band's overnight HRV in directly; without it, Recovery falls back to resting heart rate.",
     verdictDays: 6,
   },
   {
@@ -98,7 +98,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: "Home's Sleep pillar and the sleep metric; stages feed the Wearables ledger",
     garmin: 'yes',
     garminNote:
-      'Duration syncs, and sleep STAGES have synced since Garmin Connect iOS v4.71 (Sept 2023) — Garmin Light maps to Apple Core. A pre-2023 bug filed REM as Awake; unconfirmed whether it still bites.',
+      'Duration syncs, and sleep STAGES have synced since Garmin Connect iOS v4.71 (Sept 2023). Garmin Light maps to Apple Core. A pre-2023 bug filed REM as Awake; unconfirmed whether it still bites.',
     verdictDays: 1,
   },
   {
@@ -115,7 +115,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: 'The Wearables workout list, and the Coach reads the daily minutes',
     garmin: 'yes',
     garminNote:
-      'Sessions sync as summaries (duration, distance, energy). The GPS route does NOT come across — ARC stores no route, so nothing is lost here.',
+      'Sessions sync as summaries (duration, distance, energy). The GPS route does NOT come across. ARC stores no route, so nothing is lost here.',
     verdictDays: null,
   },
   {
@@ -124,7 +124,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: "The paired session's line and the Coach's training summary; never a daily figure",
     garmin: 'unverified',
     garminNote:
-      'Unconfirmed whether Garmin Connect writes in-workout heart rate to Apple Health at all, at what cadence, or tied to the session. A blank can also mean the read grant was declined — iOS never tells ARC. Check Settings → Privacy & Security → Health → ARC → Heart Rate before reading a zero as a Garmin fact.',
+      'Unconfirmed whether Garmin Connect writes in-workout heart rate to Apple Health at all, at what cadence, or tied to the session. A blank can also mean the read grant was declined. iOS never tells ARC. Check Settings → Privacy & Security → Health → ARC → Heart Rate before reading a zero as a Garmin fact.',
     verdictDays: null,
   },
   {
@@ -142,7 +142,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: 'The Wearables ledger',
     garmin: 'no',
     garminNote:
-      'Pulse Ox is not exportable — the toggle does not exist in Garmin Connect, confirmed by Garmin staff on the forums as recently as 2024. CIRQA measures Pulse Ox2; it stays in Garmin Connect.',
+      'Pulse Ox is not exportable. The toggle does not exist in Garmin Connect, confirmed by Garmin staff on the forums as recently as 2024. CIRQA measures Pulse Ox2; it stays in Garmin Connect.',
     verdictDays: null,
   },
   {
@@ -151,7 +151,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: 'The Wearables ledger',
     garmin: 'no',
     garminNote:
-      'Same Garmin-staff confirmation as blood oxygen — the Apple Health category exists but cannot be switched on for syncing from Connect.',
+      'Same Garmin-staff confirmation as blood oxygen. The Apple Health category exists but cannot be switched on for syncing from Connect.',
     verdictDays: null,
   },
   {
@@ -178,7 +178,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: 'The Wearables ledger',
     garmin: 'unverified',
     garminNote:
-      'No source found either way. Garmin reports skin temperature as a nightly DEVIATION from a 3-night baseline, which is not the absolute reading this type holds — so an export may not be meaningful even if one exists.',
+      'No source found either way. Garmin reports skin temperature as a nightly DEVIATION from a 3-night baseline, which is not the absolute reading this type holds, so an export may not be meaningful even if one exists.',
     verdictDays: null,
   },
   {
@@ -187,7 +187,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: 'The Wearables ledger',
     garmin: 'unverified',
     garminNote:
-      'An Apple-authored type; whether a third party may write it at all could not be confirmed. Moot in practice — Garmin has no equivalent absolute measurement to write.',
+      'An Apple-authored type; whether a third party may write it at all could not be confirmed. Moot in practice: Garmin has no equivalent absolute measurement to write.',
     verdictDays: null,
   },
   {
@@ -204,7 +204,7 @@ export const METRIC_COVERAGE: readonly MetricCoverage[] = [
     use: 'Body metrics — ARC also publishes this one outward',
     garmin: 'yes',
     garminNote:
-      "Supported, but with a history of breaking — including a spell filing body fat as BMI. Treat an implausible figure as the sync's fault before your own.",
+      "Supported, but with a history of breaking, including a spell filing body fat as BMI. Treat an implausible figure as the sync's fault before your own.",
     verdictDays: null,
   },
   {

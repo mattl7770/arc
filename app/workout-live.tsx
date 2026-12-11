@@ -1031,7 +1031,7 @@ function WorkoutLive({
     })
   );
   const weightProblem = overLimitBlock
-    ? `A value on ${overLimitBlock.name} won’t save — it’s past the logger’s limit.`
+    ? `A value on ${overLimitBlock.name} won’t save. It’s past the logger’s limit.`
     : null;
   // The editor's minutes field (2026-09-23). Blank is "no duration"; a figure
   // TYPED must be whole minutes, or Save is held and the margin says why. An
@@ -1039,7 +1039,7 @@ function WorkoutLive({
   const durationEdit = stored ? editedDuration(stored.durationMin, durationText) : null;
   const durationProblem =
     durationEdit && !durationEdit.ok
-      ? 'The duration won’t save — enter whole minutes from 1 to 999, or clear it.'
+      ? 'The duration won’t save. Enter whole minutes from 1 to 999, or clear it.'
       : null;
   // A session no longer needs a name to be finishable — workouts have no names
   // (owner, 2026-08-14). Sets are the whole requirement. When editing, an empty

@@ -98,7 +98,7 @@ export default function KnowledgeEntryScreen() {
           <StackHeader title="Entry" parent="Knowledge" />
         </View>
         <Text className="mt-5 font-serif text-[14px] leading-6 text-ink-secondary">
-          That entry is no longer here — it may have been deleted.
+          That entry is no longer here. It may have been deleted.
         </Text>
       </Screen>
     );
@@ -108,7 +108,7 @@ export default function KnowledgeEntryScreen() {
     if (!entry) return;
     Alert.alert(
       'Archive this entry?',
-      'It keeps its text but leaves every search — the Coach won’t cite it until you restore it.',
+      'It keeps its text but leaves every search. The Coach won’t cite it until you restore it.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -172,7 +172,8 @@ export default function KnowledgeEntryScreen() {
                 ARC reference · pack {pack?.pack_version ? `v${pack.pack_version}` : 'unversioned'}
               </Text>
               <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-secondary">
-                Part of ARC’s shipped reference — replaced when the pack updates, so it can’t be
+                Part of ARC’s shipped reference. It is replaced when the pack updates, so it can’t
+                be
                 edited in place.
               </Text>
               <Pressable
@@ -262,7 +263,7 @@ export default function KnowledgeEntryScreen() {
               ) : (
                 <View className="mt-4">
                   <Text className="font-serif text-[13px] leading-5 text-ink-secondary">
-                    Archived {entry.archived_at.slice(0, 10)} — out of every search until restored.
+                    Archived {entry.archived_at.slice(0, 10)}, out of every search until restored.
                   </Text>
                   <Pressable
                     accessibilityRole="button"

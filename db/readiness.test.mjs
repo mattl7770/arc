@@ -734,7 +734,7 @@ console.log('10. nutrition — direction-aware bands on an expected-by-now pace 
     logMeal(db, 300, 25);
     const early = nutritionOf(db, 9);
     early.level === 'unknown' &&
-    early.note === 'nothing expected yet — the pace clock starts at 10:00'
+    early.note === 'nothing expected yet. The pace clock starts at 10:00'
       ? ok('09:00 — unknown, and honest about why')
       : bad('pre-clock', JSON.stringify(early));
 

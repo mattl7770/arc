@@ -200,7 +200,7 @@ export default function RecipeImportScreen() {
           else {
             setPhase({
               kind: 'failed',
-              message: 'Couldn’t read the shared image — paste the recipe text instead.',
+              message: 'Couldn’t read the shared image. Paste the recipe text instead.',
               suggestPaste: true,
             });
           }
@@ -245,7 +245,7 @@ export default function RecipeImportScreen() {
     if (picked.kind === 'failed') {
       setPhase({
         kind: 'failed',
-        message: 'Couldn’t read that image — paste the recipe text instead.',
+        message: 'Couldn’t read that image. Paste the recipe text instead.',
         suggestPaste: true,
       });
       return;
@@ -496,7 +496,7 @@ export default function RecipeImportScreen() {
               <Block device="margin">
                 <Text className="font-serif text-[13px] leading-5 text-ink-muted">
                   No model key is set (Settings → Coach), so only recipe sites with structured data
-                  will import — captions, screenshots and videos need the model.
+                  will import. Captions, screenshots and videos need the model.
                 </Text>
               </Block>
             </View>
@@ -787,7 +787,7 @@ export function ReviewDraft({
           ) : null
         ) : draft.servings === null ? (
           <Text className="mt-1.5 font-serif text-[13px] leading-5 text-ink-secondary">
-            The source didn’t say — set it.
+            The source didn’t say. Set it.
           </Text>
         ) : null}
       </View>
@@ -806,7 +806,7 @@ export function ReviewDraft({
         <View className="mt-7">
           <SectionLabel label="Ingredients" />
           <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
-            No lines left — add one, or save the recipe without them.
+            No lines left. Add one, or save the recipe without them.
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -899,7 +899,7 @@ export function ReviewDraft({
       ) : null}
 
       <View className="mt-7">
-        <SectionLabel label="Steps — one per line" />
+        <SectionLabel label="Steps (one per line)" />
         <TextInput
           accessibilityLabel="Steps"
           value={stepsText}

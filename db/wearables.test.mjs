@@ -2952,7 +2952,7 @@ console.log('24b. a glass goes out when it is logged, and says when it cannot (2
   eq(
     '...which says what happened and the one tap that fixes it, in one line',
     WATER_UNASKED_LINE,
-    'Not sent to Apple Health yet — tap Allow publishing in Settings › Apple Health'
+    'Not sent to Apple Health yet. Tap Allow publishing in Settings › Apple Health'
   );
   // The line names a control, so the control must exist under that name, and
   // appear in the state the line is shown for (a write type never asked).

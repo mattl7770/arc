@@ -183,7 +183,7 @@ function entryMeasuresNote(
   if (weight && distance) {
     return 'Load and distance are optional. Weight is entered in lb and stored in kg; distance in metres.';
   }
-  return 'Reps and weight are optional — leave weight blank for bodyweight work. Stored in kg.';
+  return 'Reps and weight are optional. Leave weight blank for bodyweight work. Stored in kg.';
 }
 
 /**
@@ -604,11 +604,11 @@ export default function WorkoutLogScreen() {
                   </Field>
                 </View>
                 <Text className="font-label text-[11px] uppercase tracking-[1px] text-ink-muted">
-                  {durationValid ? 'min' : 'min — that looks off'}
+                  {durationValid ? 'min' : 'min (looks off)'}
                 </Text>
               </View>
               <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-secondary">
-                Saved to today — backdating lands with the workout builder.
+                Saved to today. Backdating comes with the workout builder.
               </Text>
             </>
           ) : null}
@@ -664,7 +664,7 @@ export default function WorkoutLogScreen() {
               <TextInput
                 value={exercise}
                 onChangeText={changeExercise}
-                placeholder="Exercise — Bench press…"
+                placeholder="Exercise, e.g. Bench press…"
                 placeholderTextColor={palette.inkMuted}
                 className="py-2.5 font-serif text-[15px] text-ink"
                 accessibilityLabel="Exercise name"
@@ -762,7 +762,7 @@ export default function WorkoutLogScreen() {
             <Block device="margin">
               <Text className="font-serif text-[13px] leading-5 text-ink-secondary">
                 {entryBlocking
-                  ? 'That set won’t save as typed — fix or clear it.'
+                  ? 'That set won’t save as typed. Fix or clear it.'
                   : entryMeasuresNote(showReps, showWeight, showTime, showDistance)}
               </Text>
             </Block>

@@ -752,7 +752,7 @@ export function TrendField({
           marked, so a chart with no away sessions carries no legend. */}
       {view.away ? (
         <Text className="mt-2 font-label text-[10px] uppercase tracking-[1.2px] text-ink-muted">
-          Hollow · away gym — plotted, not counted toward records
+          Hollow · away gym: plotted, not counted toward records
         </Text>
       ) : null}
     </Block>

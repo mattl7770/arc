@@ -333,7 +333,7 @@ const EMPTY_SET: ReadonlySet<string> = new Set<string>();
 function pastRefusal(item: MissionItem, date: string, today: string): string | null {
   if (daysBetween(date, today) > CARRY_MAX_DAYS) return null; // the day says it once, below
   if (item.carriedFrom !== undefined) {
-    return `Owed from ${weekdayDate(item.carriedFrom.date)}. It is live on today’s mission — tick it there.`;
+    return `Owed from ${weekdayDate(item.carriedFrom.date)}. It is live on today’s mission. Tick it there.`;
   }
   if (item.lateOn !== undefined) {
     return `Already done late, on ${weekdayDate(item.lateOn)}. Un-tick it there to re-open it.`;

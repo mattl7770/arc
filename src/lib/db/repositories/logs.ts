@@ -912,7 +912,7 @@ export function recentSummary(
   }
 
   if (!last) {
-    const auto = target.kind === 'wearable' ? ' — usually auto from Apple Health' : '';
+    const auto = target.kind === 'wearable' ? ' (usually auto from Apple Health)' : '';
     return `No readings yet${auto}`;
   }
   return `Last ${formatForUnits(metric, last.value, units)}`;

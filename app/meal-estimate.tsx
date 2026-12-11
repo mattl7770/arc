@@ -490,7 +490,7 @@ export default function MealEstimateScreen() {
         <View className="mt-4">
           <Block device="margin">
             <Text className="font-serif text-[15px] leading-6 text-ink-secondary">
-              AI meal estimation needs a model key — the same one the Coach uses.
+              AI meal estimation needs a model key, the same one the Coach uses.
             </Text>
             <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-muted">
               Add a key in the Coach tab. Add food and manual entry work offline.
@@ -597,7 +597,7 @@ export default function MealEstimateScreen() {
           <View className="mt-6">
             <Block device="margin">
               <Text className="font-serif text-[14px] leading-6 text-ink-secondary">
-                The camera needs the next app build — it isn’t in this one yet. Choose a photo from
+                The camera needs the next app build. It isn’t in this one yet. Choose a photo from
                 your library, or describe the meal.
               </Text>
             </Block>
@@ -690,7 +690,7 @@ export default function MealEstimateScreen() {
                           <Text className="font-mono text-[15px] text-ink">{seen.code}</Text>
                         )}
                         <Text className="mt-0.5 font-serif text-[13px] leading-5 text-ink-secondary">
-                          {seen.name ? 'Saved earlier — log a portion' : 'Not scanned before'}
+                          {seen.name ? 'Saved earlier. Log a portion' : 'Not scanned before'}
                         </Text>
                       </View>
                       <Ionicons name="chevron-forward" size={16} color={palette.inkSecondary} />

@@ -432,7 +432,7 @@ export function MuscleFigureLegend(props: MuscleFigureLegendProps) {
         <Text className="font-serif text-[13px] leading-5 text-ink-secondary">
           {tally.neverTrained
             ? 'No training in the last 14 days, so every muscle reads fresh.'
-            : 'Every muscle is fresh — nothing to train around today.'}
+            : 'Every muscle is fresh. Nothing to train around today.'}
         </Text>
         <InferredNote muscles={partInferred} />
       </View>
@@ -479,7 +479,7 @@ function InferredNote({ muscles }: { muscles: Muscle[] }) {
   if (muscles.length === 0) return null;
   return (
     <Text className="mt-2 font-mono text-[10px] leading-4 text-ink-muted">
-      Part inferred from Apple Health workouts — {muscleNames(muscles).toLowerCase()}
+      Part inferred from Apple Health workouts: {muscleNames(muscles).toLowerCase()}
     </Text>
   );
 }

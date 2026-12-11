@@ -955,7 +955,7 @@ console.log('\n9. the drinks figures: 14 g a standard drink, every kind, and the
   // The words. A fact, with the count — and NOT the other chips' "adjust
   // accordingly": a count of drinks is not a request to rework the day.
   const sent = nightOutPrompt({ count: 4, kind: 'wine' });
-  sent === 'Night out tonight — 4 drinks (wine) so far.'
+  sent === 'Night out tonight: 4 drinks (wine) so far.'
     ? ok(`the sentence Night out sends is a fact: "${sent}"`)
     : bad('night out prompt', sent);
   !/adjust|should|too many|limit|careful|heavy/i.test(sent) &&
@@ -964,7 +964,7 @@ console.log('\n9. the drinks figures: 14 g a standard drink, every kind, and the
   )
     ? ok('…and neither it nor the morning line carries a verdict or an ask')
     : bad('judgement words in the drinks copy');
-  nightOutPrompt({ count: 0, kind: 'beer' }) === 'Night out tonight — not drinking.'
+  nightOutPrompt({ count: 0, kind: 'beer' }) === 'Night out tonight: not drinking.'
     ? ok('zero drinks is a fact too: "not drinking"')
     : bad('zero prompt', nightOutPrompt({ count: 0, kind: 'beer' }));
 }

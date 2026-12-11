@@ -203,7 +203,7 @@ export default function RecipeReviseScreen() {
         steps: revision.steps,
       });
       if (applied === null) {
-        setPhase({ kind: 'error', message: 'This recipe is gone — it may have been deleted.' });
+        setPhase({ kind: 'error', message: 'This recipe is gone. It may have been deleted.' });
         return;
       }
     } catch (error) {
@@ -232,7 +232,7 @@ export default function RecipeReviseScreen() {
           <StackHeader title="Edit in words" />
         </View>
         <Text className="mt-6 font-serif text-[14px] leading-6 text-ink-secondary">
-          This recipe is gone — it may have been deleted.
+          This recipe is gone. It may have been deleted.
         </Text>
       </Screen>
     );
@@ -247,7 +247,7 @@ export default function RecipeReviseScreen() {
         <View className="mt-4">
           <Block device="margin">
             <Text className="font-serif text-[15px] leading-6 text-ink-secondary">
-              Editing a recipe in words needs a model key — the same one the Coach uses.
+              Editing a recipe in words needs a model key, the same one the Coach uses.
             </Text>
             <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-muted">
               Add one in Settings › Coach. The recipe editor works offline.
@@ -278,7 +278,7 @@ export default function RecipeReviseScreen() {
             <SectionLabel label="As it stands" note={String(before.length)} />
             {before.length === 0 ? (
               <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
-                This recipe has no ingredient lines yet — there is nothing to change in words.
+                This recipe has no ingredient lines yet, so there is nothing to change in words.
               </Text>
             ) : (
               <View className="mt-2">
@@ -496,14 +496,14 @@ function Review({
           refusal before anything reaches a model. */}
       <Text className="mt-5 font-serif text-[13px] leading-5 text-ink-muted">
         {nothingChanged
-          ? 'Nothing changed — the model returned the recipe as it already is. Try a more specific instruction.'
+          ? 'Nothing changed. The model returned the recipe as it already is. Try a more specific instruction.'
           : `On save: ${keptCount} line${keptCount === 1 ? '' : 's'} ${
               keptCount === 1 ? 'keeps' : 'keep'
             } the numbers and provenance ${keptCount === 1 ? 'it has' : 'they have'} now${
               addedCount > 0
                 ? `, and ${addedCount} rewritten line${
                     addedCount === 1 ? '' : 's'
-                  } will be priced automatically — your food catalog first, a model only for what it can’t reach`
+                  } will be priced automatically: your food catalog first, a model only for what it can’t reach`
                 : ''
             }. Notes, tags, the photo and every meal cooked from this recipe are untouched.`}
       </Text>

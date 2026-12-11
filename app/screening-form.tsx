@@ -241,7 +241,7 @@ export default function ScreeningFormScreen() {
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets>
         <View className="pt-2">
-          <StackHeader title={editingId ? 'Edit Screening' : 'Add Screening'} />
+          <StackHeader title={editingId ? 'Edit screening' : 'Add screening'} />
         </View>
 
         {/* Name */}

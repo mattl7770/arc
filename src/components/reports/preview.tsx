@@ -417,7 +417,7 @@ function DoctorPackPreview({ data }: { data: DoctorPackData }) {
                   {group.rows.map((row, index) => (
                     <RecordRow
                       key={row.name}
-                      title={row.outsideStandard ? `${row.name} — outside range` : row.name}
+                      title={row.outsideStandard ? `${row.name} · outside range` : row.name}
                       value={row.value}
                       unit={row.unit || null}
                       emphasis={row.outsideStandard}

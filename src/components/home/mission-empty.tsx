@@ -120,7 +120,7 @@ const IDLE = {
   eyebrow: 'Nothing scheduled',
   headline: 'Your protocols put nothing on today.',
   body:
-    'Nothing your active protocols run falls on today — either their items are set to other days, ' +
+    'Nothing your active protocols run falls on today. Either their items are set to other days, ' +
     'or their live versions have no items yet.',
   action: 'Open your protocols',
   icon: 'list-outline' as const,

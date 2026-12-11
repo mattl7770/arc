@@ -408,7 +408,7 @@ function PendingEstimatePlate({
           detail={
             revise
               ? 'Drop the queued correction and edit the items yourself'
-              : 'Stop waiting and fill this meal in yourself — nothing you logged is lost'
+              : 'Stop waiting and fill this meal in yourself. Nothing you logged is lost'
           }
           accessibilityLabel={revise ? 'Drop the queued correction' : 'Enter this meal by hand'}
           onPress={onByHand}
@@ -677,7 +677,7 @@ export default function MealDetailScreen() {
           <StackHeader title="Meal" />
         </View>
         <Text className="mt-6 font-serif text-[14px] leading-6 text-ink-secondary">
-          This meal is gone — it may have been deleted.
+          This meal is gone. It may have been deleted.
         </Text>
       </Screen>
     );
@@ -1295,7 +1295,7 @@ export default function MealDetailScreen() {
 
           {items.length === 0 ? (
             <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-secondary">
-              Free-form entry — totals were recorded directly. Add a food to itemize it.
+              Free-form entry. Totals were recorded directly. Add a food to itemize it.
             </Text>
           ) : (
             <View className="mt-1">
@@ -1551,7 +1551,7 @@ export default function MealDetailScreen() {
               icon="albums-outline"
               label="Save as template"
               detail={
-                savedTemplate ? 'Saved — find it under “From a template”' : 'Reuse this meal later'
+                savedTemplate ? 'Saved. Find it under “From a template”' : 'Reuse this meal later'
               }
               first={false}
               // Inert once saved: a second tap would silently create a duplicate,
@@ -1583,7 +1583,7 @@ export default function MealDetailScreen() {
               <Text className="text-[15px] text-ink">Save as recipe</Text>
               <Text className="mt-0.5 text-xs text-ink-muted">
                 {savedRecipe
-                  ? 'Saved — find it in the recipe book'
+                  ? 'Saved. Find it in the recipe book'
                   : 'Into the book, with these foods as its ingredients'}
               </Text>
             </View>
@@ -1719,7 +1719,7 @@ function MealNameEditor({
   const empty = trimmed === '';
 
   const note = empty
-    ? `A meal keeps its name — there is nothing to fall back to. Leave this empty and it stays “${original}”.`
+    ? `A meal keeps its name. There is nothing to fall back to. Leave this empty and it stays “${original}”.`
     : trimmed === original
       ? null
       : `On save: this meal is called “${trimmed}”. Its items, macros, photo, time and where it came from are untouched.`;
@@ -1820,7 +1820,7 @@ function MealTimeEditor({
   // single message that would have to drop one of the two truths.
   const notes: string[] = [];
   if (invalid) {
-    notes.push('That isn’t a time — hours run 0–23, minutes 0–59.');
+    notes.push('That isn’t a time. Hours run 0–23, minutes 0–59.');
   } else {
     if (edit.date !== originalDate) {
       notes.push(
@@ -2136,11 +2136,11 @@ function countNote(
   }
   if (plan.declare != null) {
     return plan.eaten != null
-      ? `On save: this dish is ${piecesLabel(plan.declare, noun)}, and you ate ${fmtQty(plan.eaten)} — every part scales by ${scaleWords(plan.eaten, plan.declare)}.`
+      ? `On save: this dish is ${piecesLabel(plan.declare, noun)}, and you ate ${fmtQty(plan.eaten)}, so every part scales by ${scaleWords(plan.eaten, plan.declare)}.`
       : `On save: this dish is ${piecesLabel(plan.declare, noun)}, all eaten. Nothing scales.`;
   }
   return plan.eaten != null && current != null && plan.eaten !== current
-    ? `On save: ${piecesLabel(plan.eaten, noun)} — ${moves} by ${scaleWords(plan.eaten, current)}.`
+    ? `On save: ${piecesLabel(plan.eaten, noun)}, so ${moves} by ${scaleWords(plan.eaten, current)}.`
     : `On save: the pieces are ${pluralNoun(noun)}. Nothing scales.`;
 }
 
@@ -2240,7 +2240,7 @@ export function DishAmountRow({
   const writes = plan.kind === 'scale';
   const note =
     plan.kind === 'scale'
-      ? `On save: every part scales by × ${plan.factor.toFixed(2)} — ${fmtQty(rolled.amount ?? 0)} ${rolled.unit} becomes ${fmtQty(plan.amount)} ${rolled.unit}. A count of pieces stays as it is.`
+      ? `On save: every part scales by × ${plan.factor.toFixed(2)}: ${fmtQty(rolled.amount ?? 0)} ${rolled.unit} becomes ${fmtQty(plan.amount)} ${rolled.unit}. A count of pieces stays as it is.`
       : plan.kind === 'invalid'
         ? 'An amount is more than 0 and at most 5,000.'
         : 'Type what the whole dish came to.';

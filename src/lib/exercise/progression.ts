@@ -238,7 +238,7 @@ export function suggestProgression(input: ProgressionInput): ProgressionSuggesti
       kind: 'find_weight',
       targetWeightKg: null,
       targetReps: repRange.low,
-      note: 'Find a working weight — aim for the bottom of the range.',
+      note: 'Find a working weight. Aim for the bottom of the range.',
     };
   }
 
@@ -253,7 +253,7 @@ export function suggestProgression(input: ProgressionInput): ProgressionSuggesti
       kind: 'progress',
       targetWeightKg: lastWeight + incrementKg,
       targetReps: repRange.low,
-      note: 'Top of range hit — add a small jump, reset to the bottom.',
+      note: 'Top of range hit. Add a small jump and reset to the bottom.',
     };
   }
 
@@ -265,7 +265,7 @@ export function suggestProgression(input: ProgressionInput): ProgressionSuggesti
       kind: 'deload',
       targetWeightKg: lastWeight * (1 - DELOAD_FRACTION),
       targetReps: repRange.low,
-      note: `Stalled ${STALL_SESSIONS} sessions — drop ~${Math.round(DELOAD_FRACTION * 100)}% and rebuild.`,
+      note: `Stalled ${STALL_SESSIONS} sessions. Drop ~${Math.round(DELOAD_FRACTION * 100)}% and rebuild.`,
     };
   }
 
@@ -274,6 +274,6 @@ export function suggestProgression(input: ProgressionInput): ProgressionSuggesti
     kind: 'hold',
     targetWeightKg: lastWeight,
     targetReps: Math.min(lastReps + 1, repRange.high),
-    note: 'Hold the load — add a rep toward the top of the range.',
+    note: 'Hold the load. Add a rep toward the top of the range.',
   };
 }

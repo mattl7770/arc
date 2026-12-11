@@ -79,7 +79,7 @@ const HISTORY_WINDOW_DAYS = 90;
  * the label can never drift from the column it qualifies.
  */
 export const OPTIMAL_RANGE_LABEL =
-  'Personal target — longevity-oriented, set in ARC. Not a clinical reference range and not a diagnostic threshold.';
+  'Personal target, longevity-oriented, set in ARC. Not a clinical reference range and not a diagnostic threshold.';
 
 /** Sex as a clinician reads it, from the schema's own vocabulary. */
 const SEX_LABELS: Record<string, string> = {
@@ -140,7 +140,7 @@ export function assemblePatientHeader(db: Database, today: string): PatientHeade
       label: 'Name',
       value: user.full_name?.trim() ? user.full_name.trim() : blank('full name'),
       unit: null,
-      note: user.full_name?.trim() ? null : 'Not recorded — Settings › Profile',
+      note: user.full_name?.trim() ? null : 'Not recorded (Settings › Profile)',
     },
     {
       label: 'Date of birth',
@@ -150,13 +150,13 @@ export function assemblePatientHeader(db: Database, today: string): PatientHeade
         ? age == null
           ? null
           : `${plural(age, 'year')} old`
-        : 'Not recorded — Settings › Profile',
+        : 'Not recorded (Settings › Profile)',
     },
     {
       label: 'Biological sex',
       value: user.biological_sex ? (SEX_LABELS[user.biological_sex] ?? user.biological_sex) : blank('biological sex'),
       unit: null,
-      note: user.biological_sex ? null : 'Not recorded — Settings › Profile',
+      note: user.biological_sex ? null : 'Not recorded (Settings › Profile)',
     },
     { label: 'Report date', value: formatDateLong(today), unit: null, note: null },
     {
@@ -216,7 +216,7 @@ function assembleRegimen(db: Database, today: string): RegimenSection {
   if (active.length === 0) {
     return {
       title: 'Current regimen',
-      empty: 'No protocol is currently active — nothing is being taken or followed on a schedule through ARC.',
+      empty: 'No protocol is currently active. Nothing is being taken or followed on a schedule through ARC.',
       provenance,
       groups: [],
     };
@@ -249,9 +249,9 @@ function assembleRegimen(db: Database, today: string): RegimenSection {
       items,
       note:
         version == null
-          ? 'Active, but no version has been written yet — there is no content to list.'
+          ? 'Active, but no version has been written yet. There is no content to list.'
           : ended
-            ? 'Its course has finished — nothing from it is currently scheduled.'
+            ? 'Its course has finished. Nothing from it is currently scheduled.'
             : items.length === 0
               ? 'Active, and its current phase lists no items.'
               : null,

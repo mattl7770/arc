@@ -56,7 +56,7 @@ import type {
 /** Thrown when no model key is configured (the UI points the user to Settings). */
 export class AiExerciseUnavailableError extends Error {
   constructor() {
-    super('Adding with AI needs a model key — set one in the Coach settings.');
+    super('Adding with AI needs a model key. Set one in the Coach settings.');
     this.name = 'AiExerciseUnavailableError';
   }
 }

@@ -294,7 +294,7 @@ export default function MissionHistoryScreen() {
   // prose beneath it is exactly the filler the owner has twice asked to lose.
   let verdict: string | null = null;
   if (recordStart === null) {
-    verdict = 'No mission has been planned yet — activate a protocol and each day gets a plan.';
+    verdict = 'No mission has been planned yet. Activate a protocol and each day gets a plan.';
   } else if (settled.length === 0) {
     verdict = 'The record starts today. Nothing has finished yet.';
   } else if (adherence === null) {
@@ -306,7 +306,7 @@ export default function MissionHistoryScreen() {
         ? 'Every planned item on these days was excused. There is nothing to rate.'
         : `No plan was generated on any of the last ${WINDOW_DAYS} days.`;
   } else if (settled.length < TREND_FLOOR) {
-    verdict = `Only ${plural(settled.length, 'finished day')} on record — too little to read as a trend.`;
+    verdict = `Only ${plural(settled.length, 'finished day')} on record. Too little to read as a trend.`;
   }
 
   // The four judged terms sum to `totals.owed` — the denominator printed beside

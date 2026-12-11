@@ -1909,7 +1909,7 @@ console.log('15. the sync log — bounded, defensive, and able to name the faili
   // The armed cursor is the single most failure-LOOKING success in the app: a
   // first sync publishes nothing on purpose (docs §10, rule 1), and "0
   // published" on its own is what sent the owner looking for a bug.
-  publishNote(back.publish).startsWith('Armed —')
+  publishNote(back.publish).startsWith('Armed.')
     ? ok('an armed first pass says so, rather than reporting zero and leaving it there')
     : bad('armed note', publishNote(back.publish));
   publishNote({ ...back.publish, armed: false, stalled: true }).includes('refused a write')

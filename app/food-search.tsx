@@ -466,7 +466,7 @@ export default function FoodSearchScreen() {
   const createFoodRow = (ruled: boolean) => (
     <CatalogRow
       icon="add-circle-outline"
-      label={`Create a food${query.trim() !== '' ? ` — “${query.trim()}”` : ''}`}
+      label={`Create a food${query.trim() !== '' ? `: “${query.trim()}”` : ''}`}
       ruled={ruled}
       accessibilityLabel="Create a food"
       onPress={() =>

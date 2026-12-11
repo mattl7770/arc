@@ -156,7 +156,7 @@ export function planCombine<M extends CombinableMeal>(
   if (first && other) {
     return {
       kind: 'refused',
-      reason: `“${first.name}” and “${other.name}” were each cooked from a recipe, and a meal carries one recipe — so they stay separate.`,
+      reason: `“${first.name}” and “${other.name}” were each cooked from a recipe, and a meal carries one recipe, so they stay separate.`,
     };
   }
 
@@ -209,5 +209,5 @@ export function combineConsequence(plan: CombineOk, name: string): string {
     plan.kcal !== null
       ? `${fmtInt(plan.kcal)} kcal, so the day’s total does not change`
       : 'no energy recorded';
-  return `On combine: these ${plan.count} become one meal, “${name}”, ${when} — ${energy}. Their items and photos move into it.`;
+  return `On combine: these ${plan.count} become one meal, “${name}”, ${when}, ${energy}. Their items and photos move into it.`;
 }

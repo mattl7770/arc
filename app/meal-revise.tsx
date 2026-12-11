@@ -384,7 +384,7 @@ export default function MealReviseScreen() {
           <StackHeader title="Adjust" />
         </View>
         <Text className="mt-6 font-serif text-[14px] leading-6 text-ink-secondary">
-          This meal is gone — it may have been deleted.
+          This meal is gone. It may have been deleted.
         </Text>
       </Screen>
     );
@@ -399,7 +399,7 @@ export default function MealReviseScreen() {
         <View className="mt-4">
           <Block device="margin">
             <Text className="font-serif text-[15px] leading-6 text-ink-secondary">
-              Adjusting a meal in words needs a model key — the same one the Coach uses.
+              Adjusting a meal in words needs a model key, the same one the Coach uses.
             </Text>
             <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-muted">
               Add one in Settings › Coach. Editing items by hand works offline.
@@ -503,7 +503,7 @@ export default function MealReviseScreen() {
             <SectionLabel label="As logged" note={String(beforeTree.length)} />
             {before.length === 0 ? (
               <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
-                This meal has no items — its totals were typed in directly. A correction here can
+                This meal has no items. Its totals were typed in directly. A correction here can
                 still itemize it.
               </Text>
             ) : (
@@ -625,7 +625,7 @@ export default function MealReviseScreen() {
             </Text>
             <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
               The meal still holds the {before.length} item{before.length === 1 ? '' : 's'} it had.
-              ARC applies your correction the next time you open the app with a connection — against
+              ARC applies your correction the next time you open the app with a connection, against
               the items as they stand then, so anything you change in the meantime is kept.
             </Text>
           </Block>
@@ -712,7 +712,7 @@ export default function MealReviseScreen() {
           <ReviewItemsPlate
             rows={rows}
             label="Revised"
-            emptyNote="No items left. Go back and try a different correction — a meal cannot be saved empty."
+            emptyNote="No items left. Go back and try a different correction. A meal cannot be saved empty."
             handlers={draft.handlers}
             undo={
               draft.offer

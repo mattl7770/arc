@@ -1022,7 +1022,7 @@ console.log('14. Item 81 review — a late heal, a single small figure, alcohol 
     : bad('cas', JSON.stringify(stamped));
   const screen = readFileSync(new URL('../app/food-new.tsx', import.meta.url), 'utf8');
   screen.includes('if (!updateFood(getDb(), editing.id, result.food, editing)) {') &&
-  screen.includes('This food changed while you were editing — reopen it.')
+  screen.includes('This food changed while you were editing. Reopen it.')
     ? ok('food-new: Save is a compare-and-swap against the row as it opened, and says so in a sentence')
     : bad('cas wiring');
 

@@ -150,14 +150,14 @@ function landingLine(eaten: number, goal: number): string {
 function paceLine(pace: PaceReading, clock: string, source: ExpectedCurve['source']): string {
   const curve = source === 'learned' ? 'your usual day' : 'the default day';
   if (pace.closed) {
-    return `${source === 'learned' ? 'Your usual day is' : 'A default day is'} done eating by ${clock} — this one reads ${paceWords(pace, 'kcal')}`;
+    return `${source === 'learned' ? 'Your usual day is' : 'A default day is'} done eating by ${clock}. This one reads ${paceWords(pace, 'kcal')}`;
   }
   return `~${fmtInt(pace.expectedNow)} expected by ${clock} on ${curve} · ${paceWords(pace, 'kcal')}`;
 }
 
 function sourceNote(curve: ExpectedCurve): string {
   if (curve.source === 'learned') {
-    return `Usual pace is the median of your last 4 weeks — ${curve.days} days with timed meals.`;
+    return `Usual pace is the median of your last 4 weeks, over ${curve.days} days with timed meals.`;
   }
   return `Default pace: a three-meal day. ${curve.days} of the ${CURVE_MIN_DAYS} days with timed meals needed to learn your own are logged.`;
 }
@@ -182,7 +182,7 @@ export function IntakeByHour(props: IntakeByHourProps) {
     ? paceWords(pace, 'kcal')
     : waitsUntil !== null
       ? `pace starts at ${waitsUntil}`
-      : 'not paced — timezone changed today';
+      : 'not paced: timezone changed today';
 
   return (
     <View className="mt-4">
@@ -296,7 +296,7 @@ function IntakeCharts({
         </Text>
       ) : waitsUntil !== null ? (
         <Text className="mt-0.5 font-mono text-[11px] leading-4 text-ink-secondary">
-          {`Nothing is expected before ${waitsUntil} on the default day — no pace until then`}
+          {`Nothing is expected before ${waitsUntil} on the default day. No pace until then`}
         </Text>
       ) : null}
 
@@ -375,7 +375,7 @@ function IntakeCharts({
       />
       <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
         {timezoneChanged
-          ? 'Timezone changed today, so the hours do not line up with a usual day — no pace is drawn.'
+          ? 'Timezone changed today, so the hours do not line up with a usual day, so no pace is drawn.'
           : sourceNote(curves.kcal)}{' '}
         The goal stays fixed for the day; what is left and the pace move as you eat.
         {intake.untimed.count > 0

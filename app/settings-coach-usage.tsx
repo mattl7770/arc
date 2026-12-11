@@ -84,7 +84,7 @@ function statusLine(usage: UsageResolution): string {
   const chosen = USAGE_LEVEL_LABELS[usage.chosen];
   switch (usage.why) {
     case 'unreadable':
-      return 'The usage setting could not be read, so the Coach is running Lean — the lowest level — until it can.';
+      return 'The usage setting could not be read, so the Coach is running Lean, the lowest level, until it can.';
     case 'budget':
       return `Today’s estimate (${formatUsd(usage.spentTodayUsd ?? 0)}) has reached the ${formatUsd(
         usage.budgetUsd ?? 0
@@ -362,7 +362,7 @@ export default function SettingsCoachUsageScreen() {
       <View className="mt-4">
         <Block device="margin">
           <Text className="font-serif text-[11px] leading-4 text-ink-muted">
-            {`Estimates: ARC’s own price table applied to the usage Anthropic reported for each call — not your invoice. ${
+            {`Estimates: ARC’s own price table applied to the usage Anthropic reported for each call, not your invoice. ${
               summary.firstDay
                 ? `Recorded since ${shortDay(summary.firstDay)}; the last ${KEEP_DAYS} days are kept.`
                 : `Recording starts with the next call; the last ${KEEP_DAYS} days are kept.`

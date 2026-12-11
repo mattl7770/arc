@@ -96,7 +96,7 @@ export function RepeatFoodRow({
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Not now — do not save ${name}`}
+              accessibilityLabel={`Not now, do not save ${name}`}
               onPress={onDismiss}
               className="min-h-[44px] items-center justify-center px-2 active:opacity-60">
               <Text className="font-label text-[12px] text-ink-muted">Not now</Text>

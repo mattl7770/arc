@@ -138,7 +138,7 @@ export default function ProtocolVersionsScreen() {
     return (
       <Screen>
         <View className="pt-2">
-          <StackHeader title="Version History" parent="Protocols" />
+          <StackHeader title="Version history" parent="Protocols" />
         </View>
         <Text className="mt-3 font-serif text-[13px] leading-5 text-ink-muted">
           This protocol no longer exists.
@@ -157,7 +157,7 @@ export default function ProtocolVersionsScreen() {
   const confirmRestore = (versionId: string, versionNumber: number, itemCount: number | null) => {
     Alert.alert(
       `Restore v${versionNumber}?`,
-      `This saves its contents as a new version — ${itemsText(itemCount)} — and leaves every version already here exactly as it is. Today's mission follows; anything already done or skipped keeps its record.`,
+      `This saves its contents as a new version (${itemsText(itemCount)}) and leaves every version already here as it is. Today's mission follows; anything already done or skipped keeps its record.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -180,7 +180,7 @@ export default function ProtocolVersionsScreen() {
   return (
     <Screen scroll>
       <View className="pt-2">
-        <StackHeader title="Version History" parent={protocol.name} />
+        <StackHeader title="Version history" parent={protocol.name} />
       </View>
 
       {/* Which protocol this is the history of. The name is speech, the type is

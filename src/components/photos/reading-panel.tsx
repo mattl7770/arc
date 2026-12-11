@@ -131,7 +131,7 @@ export function PhotoReadingPanel({
       <View className="mt-6">
         <Block device="margin">
           <Text className="font-serif text-[14px] leading-6 text-ink-secondary">
-            Reading a photo needs a model key — the same one the Coach uses.
+            Reading a photo needs a model key, the same one the Coach uses.
           </Text>
           <Text className="mt-2 font-serif text-[13px] leading-5 text-ink-muted">
             Add one in the Coach tab. Everything else on this screen works offline.
@@ -289,8 +289,8 @@ export function PhotoReadingPanel({
       {/* The decision, in future tense, immediately above the control that
           performs it — and nothing after it but its other branch. */}
       <Text className="mt-5 font-serif text-[13px] leading-5 text-ink-muted">
-        On save: kept with {what}, labelled as an AI reading. Discarding writes nothing — and
-        re-reading costs another call.
+        On save: kept with {what}, labelled as an AI reading. Discarding writes nothing. Re-reading
+        costs another call.
       </Text>
       <Pressable
         accessibilityRole="button"

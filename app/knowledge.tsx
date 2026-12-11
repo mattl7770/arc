@@ -331,7 +331,7 @@ export default function KnowledgeScreen() {
           would explain why. */}
       <View className="mt-7">
         <SectionLabel
-          label={searching ? 'Coach memory — matches' : 'Coach memory'}
+          label={searching ? 'Coach memory · matches' : 'Coach memory'}
           note={memories.length > 0 ? String(memories.length) : undefined}
         />
         {memories.length === 0 ? (
@@ -380,7 +380,7 @@ export default function KnowledgeScreen() {
               <Text className="mt-2 font-serif text-[12px] leading-5 text-ink-muted">
                 The Coach carries the {memoryLimit} most recent into every turn, so{' '}
                 {memories.length - memoryLimit} of these are no longer riding along. They stay here,
-                and the Coach can still find them by searching — delete or forget the ones that have
+                and the Coach can still find them by searching. Delete or forget the ones that have
                 stopped being true.
               </Text>
             ) : null}
@@ -459,7 +459,7 @@ export default function KnowledgeScreen() {
           under its label. */}
       <View className="mt-7">
         <SectionLabel
-          label={searching ? 'Personal — matches' : 'Personal'}
+          label={searching ? 'Personal · matches' : 'Personal'}
           note={personal.length > 0 ? String(personal.length) : undefined}
         />
         {personal.length === 0 ? (
@@ -501,7 +501,7 @@ export default function KnowledgeScreen() {
           its own heading, because it is the half he does not write into. */}
       <View className="mt-7">
         <SectionLabel
-          label={searching ? 'Scientific — matches' : 'Scientific'}
+          label={searching ? 'Scientific · matches' : 'Scientific'}
           note={entries.length > 0 ? String(entries.length) : undefined}
         />
         {entries.length === 0 ? (
@@ -526,7 +526,7 @@ export default function KnowledgeScreen() {
           around a heading for other plates would nest devices. */}
       <View className="mt-7">
         <SectionLabel
-          label={searching ? 'ARC reference — matches' : 'ARC reference'}
+          label={searching ? 'ARC reference · matches' : 'ARC reference'}
           note={pack.length > 0 ? String(pack.length) : undefined}
         />
       </View>
@@ -535,7 +535,7 @@ export default function KnowledgeScreen() {
           <Text className="font-serif text-[14px] leading-6 text-ink-secondary">
             {searching
               ? 'Nothing in ARC’s reference matches.'
-              : 'ARC’s reference hasn’t loaded yet — it lands on first launch.'}
+              : 'ARC’s reference hasn’t loaded yet. It loads on first launch.'}
           </Text>
         </View>
       ) : (
@@ -589,7 +589,7 @@ export default function KnowledgeScreen() {
           {showArchived ? (
             <View className="mt-2">
               <Text className="mb-2 font-serif text-[12px] leading-5 text-ink-muted">
-                Archived entries keep their text but leave every search — the Coach can’t cite them
+                Archived entries keep their text but leave every search. The Coach can’t cite them
                 until you restore one.
               </Text>
               <Block device="plate">
@@ -634,7 +634,7 @@ export default function KnowledgeScreen() {
                         onPress={() =>
                           Alert.alert(
                             'Delete this entry?',
-                            `“${entry.title}” and its chunks are removed for good — the Coach can never cite it again. Archived entries can be restored. Deleted ones can’t.`,
+                            `“${entry.title}” and its chunks are removed for good. The Coach can never cite it again. Archived entries can be restored. Deleted ones can’t.`,
                             [
                               { text: 'Cancel', style: 'cancel' },
                               {

@@ -70,7 +70,7 @@ export type ImportedWorkout = {
 /** Thrown when no model key is configured (the UI points the user to Settings). */
 export class WorkoutImportUnavailableError extends Error {
   constructor() {
-    super('Workout import needs a model key — set one in the Coach settings.');
+    super('Workout import needs a model key. Set one in the Coach settings.');
     this.name = 'WorkoutImportUnavailableError';
   }
 }

@@ -192,7 +192,7 @@ export function Block({
   if (__DEV__ && enclosing) {
     console.error(
       `[Block] Devices must never nest: <Block device="${device}"> is rendered inside ` +
-        `<Block device="${enclosing}">. A block gets exactly one device — if a section ` +
+        `<Block device="${enclosing}">. A block gets exactly one device. If a section ` +
         `seems to need two, it is two sections (00-design-spec.md §1).`
     );
   }

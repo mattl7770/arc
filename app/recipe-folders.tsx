@@ -218,7 +218,7 @@ export default function RecipeFoldersScreen() {
               ? 'Every recipe is filed.'
               : `${data.unfiled} recipe${data.unfiled === 1 ? '' : 's'} ${
                   data.unfiled === 1 ? 'is' : 'are'
-                } unfiled. Unfiled is a place, not a backlog — the book shows every recipe by default.`}
+                } unfiled. The book shows every recipe by default.`}
           </Text>
         </Block>
       </View>

@@ -38,7 +38,7 @@ export function videoOutcomeMessage(outcome: VideoFramesOutcome): VideoOutcomeMe
       return { message: `Video import needs the next app build. ${FALLBACKS}`, suggestPaste: true };
     case 'too-long':
       return {
-        message: `That video is ${formatClock(outcome.durationS)} long — ARC reads up to ${MAX_DURATION_S / 60} minutes. ${FALLBACKS}`,
+        message: `That video is ${formatClock(outcome.durationS)} long. ARC reads up to ${MAX_DURATION_S / 60} minutes. ${FALLBACKS}`,
         suggestPaste: true,
       };
     // `failed` and `no-frames` differ in where they broke and in nothing the
