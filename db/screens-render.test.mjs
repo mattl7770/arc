@@ -9622,6 +9622,8 @@ console.log('\n39. 2026-10-21 — a food joins its meal, saved and past meals in
     date: today,
     time: '05:10',
     name: 'Brunch test',
+    // A name he typed (round 4, L6): the join keeps it.
+    name_typed: true,
     items: [{ name: 'Sourdough', amount: 80, kcal: 210 }],
   });
   const kombucha = logMealWithItems(db, {
@@ -9632,7 +9634,7 @@ console.log('\n39. 2026-10-21 — a food joins its meal, saved and past meals in
   }).mealId;
   const joined = joinNearbyMealWithUndo(db, kombucha);
   joined?.name === 'Brunch test'
-    ? ok('the kombucha joined Brunch test, which kept its name')
+    ? ok('the kombucha joined Brunch test, which kept the name he typed')
     : bad('render join', JSON.stringify(joined && joined.name));
   const eat = render('nutrition (a food joined a meal)', NutritionScreen, {}, { asTab: true });
   expect('nutrition (a food joined a meal)', eat, ['Added to Brunch test', '05:10', 'Undo adding Kombucha test to Brunch test']);

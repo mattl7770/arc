@@ -1579,7 +1579,12 @@ console.log('15. 0066 adds food_log_ratings beside meals logged before it');
     db.prepare('SELECT * FROM meals ORDER BY id').all(),
     db.prepare('SELECT * FROM meal_items ORDER BY id').all(),
   ]);
-  const result = migrate(executor(db), MIGRATIONS);
+  // Up to 66 only: a later migration (0069, meals.name_typed) adds a column,
+  // and this section is about what 0066 moves.
+  const result = migrate(
+    executor(db),
+    MIGRATIONS.filter((m) => m.version <= 66)
+  );
   result.applied.includes('0066_food_log_ratings') &&
   db.prepare('PRAGMA user_version').get().user_version >= 66
     ? ok('0066 applied on a populated database; user_version moves to 66')
@@ -1597,6 +1602,36 @@ console.log('15. 0066 adds food_log_ratings beside meals logged before it');
   db.prepare('SELECT count(*) n FROM food_log_ratings').get().n === 0
     ? ok('a meal logged before 0066 can be rated, and its rating goes with it')
     : bad('rating outlived its meal');
+  db.close();
+}
+
+// ===========================================================================
+// 16. 0069 — meals.name_typed (round 4, L6). Existing meals take 0 (the app
+//     made the name up, as far as anything recorded says); the column refuses
+//     anything but 0 or 1, and nothing else on the row moves.
+// ===========================================================================
+console.log('16. 0069 adds meals.name_typed, 0 on every existing meal');
+{
+  const db = new DatabaseSync(':memory:');
+  stageAt(db, 67) === 67 ? ok('staged at 67') : bad('stage at 67');
+  db.exec(
+    "INSERT INTO meals (id, date, name, kcal, source) VALUES ('m-1', '2026-10-20', 'Lunch', 520, 'manual')"
+  );
+  const before = db.prepare('SELECT * FROM meals').get();
+  const result = migrate(executor(db), MIGRATIONS);
+  const after = db.prepare('SELECT * FROM meals').get();
+  result.applied.includes('0069_meal_name_typed') &&
+  after.name_typed === 0 &&
+  Object.keys(before).every((key) => before[key] === after[key])
+    ? ok('0069 applied: an existing meal reads name_typed 0, every other column as it was')
+    : bad('0069', JSON.stringify(after));
+  let refused = false;
+  try {
+    db.exec("UPDATE meals SET name_typed = 2 WHERE id = 'm-1'");
+  } catch {
+    refused = true;
+  }
+  refused ? ok('name_typed refuses anything but 0 or 1') : bad('name_typed took 2');
   db.close();
 }
 

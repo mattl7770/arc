@@ -629,6 +629,8 @@ const logMealTool: CoachTool = {
   execute: (db, input, context) => {
     const args = asRecord(input);
     const id = logMeal(db, {
+      // The model's words for what he said, not a name he typed (0069).
+      name_typed: false,
       date: logDate(args, context.now),
       time: optTime(args, 'time') ?? null,
       name: reqString(args, 'name'),

@@ -23,7 +23,7 @@ import {
   listRecentBarcodeFoods,
   refreshOffFood,
 } from '@/lib/db/repositories/foods';
-import { addMealItem, logMealWithItems } from '@/lib/db/repositories/nutrition';
+import { addMealItem, logMealWithItems, refreshMealName } from '@/lib/db/repositories/nutrition';
 import {
   ArcCameraView,
   FOOD_BARCODE_TYPES,
@@ -690,6 +690,10 @@ export default function BarcodeScanScreen() {
       if (targetMealId !== null) {
         addMealItem(db, targetMealId, item);
         addedTo.current.set(food.id, targetMealId);
+        // The meal's name follows what it now holds, unless he typed it
+        // (round 4, L6); the name field then offers the new name.
+        const renamed = refreshMealName(db, targetMealId);
+        if (renamed !== null) setCreatedName((prev) => (prev === null ? null : renamed));
       } else {
         const now = new Date();
         const name = mealNameForProduct(food, daypartName(now));

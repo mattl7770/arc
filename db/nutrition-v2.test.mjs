@@ -4835,13 +4835,16 @@ console.log('59. combine: composites stay whole, a stale Undo is refused, refusa
   const kcal = getMeal(db, pizza).kcal + 207;
   const combined = combineMeals(db, [dessert, pizza]);
   const tree = assembleMealItems(listMealItems(db, pizza));
-  combined.name === 'Dinner' &&
+  // Round 4, L6: an untyped name follows what the meal now holds.
+  combined.name === getMeal(db, pizza).name &&
+  combined.name !== 'Dinner' &&
+  getMeal(db, pizza).name_typed === 0 &&
   tree.length === 3 &&
   tree[0].kind === 'composite' &&
   tree[0].components.length === 3 &&
   near(getMeal(db, pizza).kcal, kcal)
     ? ok(
-        'a pizza combined keeps its header over its three parts; an untyped name is the earliest’s'
+        'a pizza combined keeps its header over its three parts; an untyped name follows its items (L6)'
       )
     : bad('composite combine', JSON.stringify(tree.map((n) => n.kind)));
   raw.prepare('PRAGMA foreign_key_check').all().length === 0
@@ -7926,11 +7929,14 @@ function mealTables(db) {
   });
 }
 
+// Round 4, L6: the meal joined here is one he NAMED ("Lunch" typed), so the
+// join keeps it; a name the app made up is renamed by the join (§94b).
 const plainLunch = (db, time, name = 'Lunch', date = TODAY) =>
   logMealWithItems(db, {
     date,
     time,
     name,
+    name_typed: true,
     items: [{ name: 'Chicken breast', amount: 150, kcal: 248, protein_g: 46, carbs_g: 0, fat_g: 5 }],
   }).mealId;
 const yogurt = (db, time, date = TODAY) =>
@@ -8137,6 +8143,128 @@ console.log('94. the join is the round-8 combine, said, and its Undo is exact');
   sheet.includes('joinNearbyMealWithUndo(getDb(), id)')
     ? ok('the estimate joins after its photo is attached; the manual entry joins by its typed time')
     : bad('estimate/sheet wiring');
+}
+
+console.log('94b. round 4 L6 — a meal is renamed when its contents change, never a name he typed');
+{
+  const { mealNameFromItems, LIST_MAX } = await import('../src/lib/nutrition/meal-name.ts');
+  const it = (name, kcal = null) => ({ name, kcal });
+  mealNameFromItems([]) === null &&
+  mealNameFromItems([it('Burger', 600)]) === 'Burger' &&
+  mealNameFromItems([it('Fries', 400), it('Burger', 600)]) === 'Burger & fries' &&
+  mealNameFromItems([it('Burger', 600), it('Fries', 400), it('Shake', 500)]) ===
+    'Burger, shake & fries' &&
+  mealNameFromItems([it('Protein bar', 200), it('Banana', 100), it('Americano', 10), it('Water')]) ===
+    'Protein bar + 3 more' &&
+  mealNameFromItems([it('Protein bar', 200), it('Banana with peanut butter', 300), it('Americano', 10)]) ===
+    'Banana with peanut butter + 2 more'
+    ? ok('the rule: one name, "A & b", "A, b & c" when it fits, else "A + N more"; biggest first')
+    : bad('rule', [mealNameFromItems([it('Burger', 600), it('Fries', 400), it('Shake', 500)])].join());
+  mealNameFromItems([it('Chicken', 300), it('Greek yogurt', 100)]) === 'Chicken & Greek yogurt' &&
+  mealNameFromItems([it('BBQ wings', 500), it('Slaw', 100)]) === 'BBQ wings & slaw' &&
+  mealNameFromItems([it('Dinner (as logged)', 800), it('Egg', 70)]) === 'Dinner & egg' &&
+  mealNameFromItems([it('Milk', 30), it('milk', 30)]) === 'Milk' &&
+  mealNameFromItems([it('Tea'), it('Cake', 300)]) === 'Cake & tea' &&
+  LIST_MAX === 32
+    ? ok('…a proper or capitalised lead stays, a stand-in reads as its meal, a repeat counts once, unpriced last')
+    : bad('rule details');
+  mealNameFromItems([it('Burger', 600), it('Fries', 400), it('Shake', 500)]) ===
+  mealNameFromItems([it('Burger', 600), it('Fries', 400), it('Shake', 500)])
+    ? ok('…deterministic')
+    : bad('not deterministic');
+
+  // refreshMealName over a real database.
+  const { db } = freshDb();
+  const made = logMealWithItems(db, {
+    date: TODAY,
+    time: '12:00',
+    name: 'Lunch',
+    items: [{ name: 'Burger', amount: 250, kcal: 600 }],
+  }).mealId;
+  addMealItem(db, made, { name: 'Fries', amount: 120, kcal: 400 });
+  nutritionRepo.refreshMealName(db, made) === 'Burger & fries' &&
+  getMeal(db, made).name === 'Burger & fries' &&
+  getMeal(db, made).name_typed === 0
+    ? ok('an add renames a meal the app named, by the rule')
+    : bad('refresh', getMeal(db, made).name);
+  nutritionRepo.refreshMealName(db, made, '  Burger and fries meal ') === 'Burger and fries meal'
+    ? ok('…by the model’s title when a call was running for the change')
+    : bad('model title');
+  updateMealName(db, made, 'Cheat day');
+  addMealItem(db, made, { name: 'Shake', amount: 300, kcal: 500 });
+  nutritionRepo.refreshMealName(db, made) === null &&
+  nutritionRepo.refreshMealName(db, made, 'Burger meal') === null &&
+  getMeal(db, made).name === 'Cheat day' &&
+  getMeal(db, made).name_typed === 1
+    ? ok('a name he typed (the rename) is never touched, by the rule or by a model title')
+    : bad('typed touched', getMeal(db, made).name);
+  const typed = logMeal(db, { date: TODAY, time: '19:00', name: 'Mum’s lasagna', kcal: 700 });
+  const coach = logMeal(db, { date: TODAY, time: '19:30', name: 'Ice cream', kcal: 300, name_typed: false });
+  getMeal(db, typed).name_typed === 1 && getMeal(db, coach).name_typed === 0
+    ? ok('the manual form’s name is typed; the Coach’s log_meal name is not')
+    : bad('logMeal flags');
+  const fromTemplate = logMealFromTemplate(
+    db,
+    createTemplate(db, { name: 'Protein oats', items: [{ name: 'Oats', amount: 60, kcal: 230 }] }),
+    TODAY,
+    '07:00'
+  );
+  getMeal(db, fromTemplate).name_typed === 1 &&
+  getMeal(db, relogMeal(db, made, TODAY, '20:00')).name_typed === 1
+    ? ok('a saved meal’s name is his; Log again carries the flag')
+    : bad('template/relog flags');
+  src2('src/lib/ai/tools/write-tools.ts').includes('name_typed: false') &&
+  src2('src/lib/db/repositories/recipes.ts').includes('name_typed: true')
+    ? ok('…the Coach writes false, a recipe writes true (source pins)')
+    : bad('flag pins');
+
+  // The join renames a meal the app named, and its Undo puts the name back.
+  const { db: j } = freshDb();
+  const est = logMealWithItems(j, {
+    date: TODAY,
+    time: '12:20',
+    name: 'Chicken salad',
+    items: [{ name: 'Chicken salad', amount: 300, kcal: 450 }],
+  }).mealId;
+  const food = yogurt(j, '12:40');
+  const snap = mealTables(j);
+  const joined = undoOffers.joinNearbyMealWithUndo(j, food);
+  joined?.keptId === est &&
+  joined.name === 'Chicken salad & Greek yogurt' &&
+  getMeal(j, est).name === 'Chicken salad & Greek yogurt' &&
+  currentUndo()?.said === 'Added to Chicken salad & Greek yogurt'
+    ? ok('a food joining an estimate renames it by what it holds: “Added to Chicken salad & Greek yogurt”')
+    : bad('join rename', JSON.stringify(joined && joined.name));
+  runUndo() && mealTables(j) === snap
+    ? ok('…and Undo restores the old name and row exactly')
+    : bad('join undo');
+
+  // The Eat tab's combine: a typed name is his; no name → the rule.
+  const { db: c } = freshDb();
+  const a = logMealWithItems(c, { date: TODAY, time: '08:00', name: 'Snack', items: [{ name: 'Toast', amount: 40, kcal: 100 }] }).mealId;
+  const b = logMealWithItems(c, { date: TODAY, time: '08:10', name: 'Snack', items: [{ name: 'Eggs', amount: 100, kcal: 150 }] }).mealId;
+  const byRule = combineMeals(c, [a, b]);
+  byRule.name === 'Eggs & toast' && getMeal(c, a).name_typed === 0
+    ? ok('a combine with no name typed takes the rule’s')
+    : bad('combine rule', byRule.name);
+  uncombineMeals(c, byRule);
+  const named = combineMeals(c, [a, b], { name: 'Breakfast' });
+  named.name === 'Breakfast' && getMeal(c, a).name_typed === 1
+    ? ok('…a name typed for it is his from then on')
+    : bad('combine typed');
+  uncombineMeals(c, named);
+  getMeal(c, a).name === 'Snack' && getMeal(c, a).name_typed === 0
+    ? ok('…and the split puts back the name and the flag as they were')
+    : bad('uncombine flag', JSON.stringify(getMeal(c, a)));
+
+  // The add-on chip renames too (meal-detail's add).
+  const scan = src2('app/barcode-scan.tsx');
+  const search = src2('app/food-search.tsx');
+  scan.includes('refreshMealName(db, targetMealId)') &&
+  search.includes('refreshMealName(db, targetMealId)') &&
+  src2('src/lib/db/repositories/food-history.ts').includes('refreshMealName(db, mealId)')
+    ? ok('Add food, the scanner and the add-on chip rename after an add into an existing meal (pins)')
+    : bad('rename wiring');
 }
 
 console.log('95. a repeat is offered as a food on the third identical log — once');

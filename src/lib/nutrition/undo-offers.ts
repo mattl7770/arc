@@ -134,7 +134,8 @@ export type JoinedMeal = {
   createdId: string;
   /** That meal's name as logged, for the screen that made it. */
   createdName: string;
-  /** The name the joined meal keeps: the existing meal's. */
+  /** The joined meal's name: the existing meal's when he typed it, else the
+   *  local rule's over what it now holds (round 4, L6). */
   name: string;
   /** The joined meal's time — the existing meal's, unchanged. */
   time: string | null;
@@ -174,11 +175,12 @@ export function joinNearbyMealWithUndo(
       dayStartsAt,
     });
     if (!target) return null;
-    // The EXISTING meal is kept — its id, time, name and rating — even when the
-    // food was logged earlier than it: a food logged near a meal never changes
-    // that meal (keepId; the Eat tab's own Combine still keeps the earliest).
+    // The EXISTING meal is kept — its id, time and rating — even when the food
+    // was logged earlier than it (keepId; the Eat tab's own Combine still keeps
+    // the earliest). Its NAME follows what it now holds (round 4, L6), unless
+    // he typed it: combineMeals renames by the local rule when no name is given.
     combined = combineMeals(db, [target.id, created.id], {
-      name: target.name,
+      name: null,
       keepId: target.id,
     });
   } catch (error) {

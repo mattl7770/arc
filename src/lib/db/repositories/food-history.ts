@@ -14,7 +14,7 @@ import type { Database } from '../database';
 import { shiftISODate, todayISODate } from '../date';
 import { createFood, escapeLike, normalizeFoodName } from './foods';
 import { templateItemsToLog } from './meal-templates';
-import { addMealItem, copyMealItems } from './nutrition';
+import { addMealItem, copyMealItems, refreshMealName } from './nutrition';
 import { recordRepeatOffer, repeatOffersMade } from './user';
 import {
   ADD_ON_MINUTES,
@@ -395,5 +395,8 @@ export function mealAddOns(db: Database, mealId: string): Record<string, UsualAd
 
 /** One tap: the add-on, as last logged, into `mealId` — through `addMealItem`. */
 export function addUsualAddOn(db: Database, mealId: string, addOn: UsualAddOn): string {
-  return addMealItem(db, mealId, addOnItem(addOn));
+  const id = addMealItem(db, mealId, addOnItem(addOn));
+  // An add renames the meal by what it now holds, unless he typed it (L6).
+  refreshMealName(db, mealId);
+  return id;
 }

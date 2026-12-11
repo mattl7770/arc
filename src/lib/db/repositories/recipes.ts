@@ -703,6 +703,8 @@ export function logRecipe(
     time: target.time,
     name: recipe.title,
     recipe_id: recipeId,
+    // A recipe's title is one he chose (0069): never renamed by an add.
+    name_typed: true,
     items,
   });
   return { mealId, uncountedCount };

@@ -25,7 +25,7 @@ import {
   setFoodFavorite,
 } from '@/lib/db/repositories/foods';
 import { mealHitItems, type MealHit, searchMealHits } from '@/lib/db/repositories/food-history';
-import { addMealItem, logMealWithItems } from '@/lib/db/repositories/nutrition';
+import { addMealItem, logMealWithItems, refreshMealName } from '@/lib/db/repositories/nutrition';
 import { confirmCaffeine } from '@/lib/nutrition/caffeine-confirm';
 import { foodDeleteConsequence } from '@/lib/nutrition/food-delete';
 import { fmtAmount, fmtInt, fmtQty, mealNameForProduct } from '@/lib/nutrition/format';
@@ -303,6 +303,10 @@ export default function FoodSearchScreen() {
         try {
           if (targetMealId !== null) {
             for (const item of items) addMealItem(db, targetMealId, item);
+            // The meal's name follows what it now holds, unless he typed it
+            // (round 4, L6); the name field then offers the new name.
+            const renamed = refreshMealName(db, targetMealId);
+            if (renamed !== null) setCreatedName((prev) => (prev === null ? null : renamed));
           } else {
             const now = new Date();
             const { mealId: created } = logMealWithItems(db, {

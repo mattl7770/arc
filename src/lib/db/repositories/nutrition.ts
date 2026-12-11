@@ -41,6 +41,7 @@ import {
   serializeMicros,
   sumMicros,
 } from '@/lib/nutrition/micros';
+import { mealNameFromItems, type NameableItem } from '@/lib/nutrition/meal-name';
 import type {
   DayTotals,
   MealItemRow,
@@ -61,8 +62,9 @@ import type {
 export function logMeal(db: Database, meal: NewMeal): string {
   const id = newId(db);
   db.run(
-    `INSERT INTO meals (id, date, time, name, kcal, protein_g, carbs_g, fat_g, source, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)`,
+    `INSERT INTO meals (id, date, time, name, kcal, protein_g, carbs_g, fat_g, source, notes,
+                        name_typed)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
     [
       id,
       meal.date,
@@ -73,6 +75,7 @@ export function logMeal(db: Database, meal: NewMeal): string {
       meal.carbs_g ?? null,
       meal.fat_g ?? null,
       meal.notes ?? null,
+      meal.name_typed === false ? 0 : 1,
     ]
   );
   return id;
@@ -333,8 +336,9 @@ export function logMealWithItems(
   const itemIds: string[] = [];
   db.transaction(() => {
     db.run(
-      `INSERT INTO meals (id, date, time, name, kcal, protein_g, carbs_g, fat_g, source, notes, recipe_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO meals (id, date, time, name, kcal, protein_g, carbs_g, fat_g, source, notes,
+                          recipe_id, name_typed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         mealId,
         meal.date,
@@ -348,6 +352,7 @@ export function logMealWithItems(
         meal.source ?? 'manual',
         meal.notes ?? null,
         meal.recipe_id ?? null,
+        meal.name_typed === true ? 1 : 0,
       ]
     );
     for (const item of meal.items) itemIds.push(insertMealItem(db, mealId, item));
@@ -933,7 +938,55 @@ export function updateMealName(db: Database, id: string, name: string): void {
   if (trimmed === '') {
     throw new Error('updateMealName: a meal keeps its name — "" is not one.');
   }
-  db.run('UPDATE meals SET name = ? WHERE id = ?', [trimmed, id]);
+  // His rename (0069, round 4 L6): a name he typed is never rewritten when the
+  // meal's contents change.
+  // The same name written again changes nothing (a stamp, not a record): the
+  // combine's Undo reads it as unchanged, so the flag stays where it was.
+  db.run('UPDATE meals SET name = ?, name_typed = 1 WHERE id = ? AND name IS NOT ?', [
+    trimmed,
+    id,
+    trimmed,
+  ]);
+}
+
+/**
+ * The top-level rows of a meal as the naming rule reads them: in logged order,
+ * a dish's energy being its parts' sum.
+ */
+function nameableItems(db: Database, mealId: string): NameableItem[] {
+  return db.all<NameableItem>(
+    `SELECT mi.name,
+            CASE WHEN mi.is_composite = 0 THEN mi.kcal
+                 ELSE (SELECT sum(p.kcal) FROM meal_items p WHERE p.parent_item_id = mi.id) END
+              AS kcal
+       FROM meal_items mi
+      WHERE mi.meal_id = ? AND mi.parent_item_id IS NULL
+      ORDER BY mi.created_at, mi.rowid`,
+    [mealId]
+  );
+}
+
+/**
+ * Rename a meal after its contents changed (round 4, L6): to `modelTitle` when
+ * a model call was already running for the change (a whole-meal reassessment),
+ * else by the local rule (`mealNameFromItems`, src/lib/nutrition/meal-name.ts).
+ *
+ * **A name he typed is never touched** (`name_typed`, 0069), and a meal with
+ * nothing to name it after keeps its name. Returns the name written, or null
+ * when nothing was. Leaves `name_typed` at 0: the next change renames again.
+ */
+export function refreshMealName(
+  db: Database,
+  mealId: string,
+  modelTitle: string | null = null
+): string | null {
+  const meal = getMeal(db, mealId);
+  if (!meal || meal.name_typed === 1) return null;
+  const titled = (modelTitle ?? '').replace(/\s+/g, ' ').trim();
+  const next = titled !== '' ? titled : mealNameFromItems(nameableItems(db, mealId));
+  if (next === null || next === meal.name) return null;
+  db.run('UPDATE meals SET name = ? WHERE id = ?', [next, mealId]);
+  return next;
 }
 
 /** Edit a meal's descriptive fields; totals belong to items/logMeal, not here. */
@@ -1030,8 +1083,9 @@ export function relogMeal(
     // Direct insert rather than logMeal, which stamps source='manual'.
     const id = newId(db);
     db.run(
-      `INSERT INTO meals (id, date, time, name, kcal, protein_g, carbs_g, fat_g, source, notes, recipe_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO meals (id, date, time, name, kcal, protein_g, carbs_g, fat_g, source, notes,
+                          recipe_id, name_typed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         date,
@@ -1044,6 +1098,7 @@ export function relogMeal(
         source,
         meal.notes,
         meal.recipe_id,
+        meal.name_typed,
       ]
     );
     return id;
@@ -1056,6 +1111,8 @@ export function relogMeal(
     notes: meal.notes,
     source,
     recipe_id: meal.recipe_id,
+    // The copy's name is the original's, typed or not (0069).
+    name_typed: meal.name_typed === 1,
     items: copyMealItems(db, items),
   }).mealId;
 }
@@ -1521,7 +1578,11 @@ export function combineMeals(
 
   const { keep, absorb } = plan;
   const all = [keep, ...absorb];
-  const name = combinedName(options.name ?? null, keep);
+  // A name typed for the combine is his (0069). Without one, the kept meal's
+  // name stands when he typed it; otherwise the result is renamed by the local
+  // rule once the items have moved (round 4, L6), below.
+  const typedName = (options.name ?? '').trim() !== '';
+  let name = combinedName(options.name ?? null, keep);
   const itemIdsOf = (mealId: string): string[] =>
     db
       .all<{ id: string }>('SELECT id FROM meal_items WHERE meal_id = ? ORDER BY rowid', [mealId])
@@ -1595,13 +1656,20 @@ export function combineMeals(
       db.run('UPDATE meal_photos SET meal_id = ? WHERE meal_id = ?', [keep.id, meal.id]);
       db.run('DELETE FROM meals WHERE id = ?', [meal.id]);
     }
-    db.run('UPDATE meals SET name = ?, notes = ?, source = ?, recipe_id = ? WHERE id = ?', [
-      name,
-      notes.length > 0 ? notes.join('\n\n') : null,
-      source,
-      recipeId,
-      keep.id,
-    ]);
+    if (!typedName && keep.name_typed !== 1) {
+      name = mealNameFromItems(nameableItems(db, keep.id)) ?? name;
+    }
+    db.run(
+      'UPDATE meals SET name = ?, notes = ?, source = ?, recipe_id = ?, name_typed = ? WHERE id = ?',
+      [
+        name,
+        notes.length > 0 ? notes.join('\n\n') : null,
+        source,
+        recipeId,
+        typedName || keep.name_typed === 1 ? 1 : 0,
+        keep.id,
+      ]
+    );
     recomputeMealTotals(db, keep.id);
   });
 
@@ -1723,6 +1791,7 @@ export function uncombineMeals(db: Database, combined: CombinedMeals): void {
       'source',
       'notes',
       'recipe_id',
+      'name_typed',
     ] as const;
     db.run(`UPDATE meals SET ${RESTORED.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [
       ...RESTORED.map((column) => kept[column] ?? null),
