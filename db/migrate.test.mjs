@@ -1609,7 +1609,9 @@ console.log('15. 0066 adds food_log_ratings beside meals logged before it');
 // 16. 0072 — `meals.estimate_check` (round 4, L7). A nullable column on a
 //     populated table: every existing meal reads NULL (no check mark), JSON is
 //     guarded, and the rest of the row is untouched.
-// ===================================================================={
+// ===========================================================================
+console.log('16. 0072 gives a meal its estimate check without touching an existing one');
+{
   const db = new DatabaseSync(':memory:');
   stageAt(db, 67) === 67 ? ok('staged at 67') : bad('stage at 67');
   db.exec(
