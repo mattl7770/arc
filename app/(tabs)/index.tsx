@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { CoachBrief } from '@/components/home/coach-brief';
 import { CoachNote } from '@/components/home/coach-note';
 import { DateEyebrow } from '@/components/home/date-eyebrow';
 import { CoachItemHero, HeroCard } from '@/components/home/hero-card';
@@ -17,7 +16,6 @@ import { Screen } from '@/components/ui/screen';
 import { palette } from '@/constants/theme';
 import { useCoachPassMessage } from '@/hooks/use-coach-pass';
 import { useCoachProposals } from '@/hooks/use-coach-proposals';
-import { useDailyBrief } from '@/hooks/use-daily-brief';
 import { useDayPlan } from '@/hooks/use-day-plan';
 import { useReadiness } from '@/hooks/use-readiness';
 import { useStatuses } from '@/hooks/use-statuses';
@@ -55,7 +53,8 @@ import { endOpenStatus, toggleStatus } from '@/lib/status/store';
  *   hero-card       stamp   the one next action, in the accent — drawn
  *   mission         plate   a record, ruled — drawn
  *   readiness-strip field   a verdict — unmarked
- *   coach-brief     margin  prose — unmarked
+ *   coach-brief     margin  prose — unmarked (removed in round 4, C5: the
+ *                           rule-made brief went; the Coach card speaks instead)
  *   metrics-strip   grid    metrics — unmarked
  *
  * **Three of those five stopped drawing anything on 2026-08-09** (owner call,
@@ -113,8 +112,9 @@ import { endOpenStatus, toggleStatus } from '@/lib/status/store';
  *
  * Everything on this screen is now real. The mission reads from and writes to
  * the on-device SQLite database (useTodayMission), generated from the user's own
- * active protocols — completing an item persists across launches. The Coach
- * brief is the deterministic insights engine (useDailyBrief). Readiness, the
+ * active protocols — completing an item persists across launches. The Coach's
+ * word is the model's own (the Coach card; round 4 removed the rule-made brief
+ * that stood in for it). Readiness, the
  * pillar bar, and the metrics strip derive from wearable_data (useReadiness →
  * src/lib/home/readiness.ts, fed by the Apple Health pipeline); with no wearable
  * data they render an honest "no signal yet" state pointing at Settings › Apple
@@ -203,7 +203,6 @@ export default function HomeScreen() {
   // draws exactly what it drew before.
   const dayPlan = useDayPlan(mission);
   const top = dayPlan.top;
-  const brief = useDailyBrief();
   const readiness = useReadiness();
   // What the user has SAID about today (0061). The control on the folio row
   // names it and opens the five chips in a sheet — the same control, and the
@@ -247,8 +246,13 @@ export default function HomeScreen() {
   // approved draft may have restructured today, so the mission re-reads.
   const coach = useCoachProposals(mission.reload);
   // …and the weekly review's "Your week", the evening it lands and the next day.
+  // An ANSWERED draft is not a reason to draw the card (round 4, C3): it left
+  // Home the moment it was answered, and its record is in the thread.
   const showCoachCard =
-    !!pass.message || !!coach.brief || coach.today.length > 0 || coach.week !== null;
+    !!pass.message ||
+    !!coach.brief ||
+    coach.today.some((p) => p.status === 'pending') ||
+    coach.week !== null;
   // The Training row a session just finished ticked, while it can be taken
   // back (item 70, src/lib/exercise/training-tick-offer.ts).
   const tickUndo = useUndoOffer('training', todayISODate());
@@ -411,15 +415,6 @@ export default function HomeScreen() {
           </View>
         </View>
       ) : null}
-
-      {/* The deterministic brief is the FALLBACK: while the Coach's own brief
-          for today exists it opens the Coach card above, and printing both
-          would be the day introduced twice. */}
-      {coach.brief ? null : (
-        <View className="mt-7">
-          <CoachBrief brief={brief} />
-        </View>
-      )}
 
       <View className="mt-7">
         <MetricsStrip metrics={readiness.metrics} />
