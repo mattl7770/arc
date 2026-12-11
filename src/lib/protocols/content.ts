@@ -31,7 +31,13 @@
  * would read as "everything was replaced".
  */
 import { parseCadenceText } from './cadence';
-import type { Cadence, ProtocolContent, ProtocolItem, ProtocolPhase } from './types';
+import type {
+  Cadence,
+  ProtocolContent,
+  ProtocolItem,
+  ProtocolPhase,
+  RotationSession,
+} from './types';
 
 /**
  * A real 24h clock time, 'HH:MM' zero-padded — deliberately STRICTER than the
@@ -122,7 +128,36 @@ export type ItemDraft = {
   notes?: string | null;
   cadence?: unknown;
   remind?: unknown;
+  /** Schema 3: the saved workout this item is (C1). */
+  routine_id?: unknown;
+  /** Schema 3: a rotation's ordered sessions (P1). */
+  sessions?: unknown;
 };
+
+/**
+ * A rotation's sessions, canonical: each an object with a non-empty `id`,
+ * `routine_id` and `title` (trimmed), in the order given, the first of any
+ * repeated id kept. Anything else is dropped rather than repaired — a session
+ * with no workout cannot open the logger or be ticked by one.
+ */
+export function normalizeSessions(value: unknown): RotationSession[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: RotationSession[] = [];
+  for (const entry of value) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const raw = entry as Record<string, unknown>;
+    const id = raw['id'];
+    const routine = raw['routine_id'];
+    const title = raw['title'];
+    if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
+    if (typeof routine !== 'string' || routine === '') continue;
+    if (typeof title !== 'string' || title.trim() === '') continue;
+    seen.add(id);
+    out.push({ id, routine_id: routine, title: title.trim() });
+  }
+  return out;
+}
 
 /**
  * One canonical item: trimmed title, every optional field explicitly null when
@@ -144,6 +179,15 @@ export type ItemDraft = {
 export function normalizeItem(item: ItemDraft): ProtocolItem {
   const time = asOptionalText(item.scheduled_time ?? null);
   const scheduled = time !== null && TIME_SHAPE.test(time) ? time : null;
+  // Schema 3's two keys are written ONLY when set, and LAST, so a document
+  // with neither is byte-identical to its schema-2 self apart from the
+  // `schema` number. A rotation names a workout per session, so a stray
+  // `routine_id` beside sessions is dropped rather than left to disagree.
+  const sessions = normalizeSessions(item.sessions);
+  const routine =
+    sessions.length === 0 && typeof item.routine_id === 'string' && item.routine_id !== ''
+      ? item.routine_id
+      : null;
   return {
     id: item.id,
     title: item.title.trim(),
@@ -152,6 +196,8 @@ export function normalizeItem(item: ItemDraft): ProtocolItem {
     notes: asOptionalText(item.notes ?? null),
     cadence: normalizeCadence(item.cadence),
     remind: scheduled !== null && item.remind === true,
+    ...(routine !== null ? { routine_id: routine } : {}),
+    ...(sessions.length > 0 ? { sessions } : {}),
   };
 }
 
@@ -165,9 +211,9 @@ function emptyPhase(id: string): ProtocolPhase {
   return { id, title: null, duration_days: null, items: [] };
 }
 
-/** An empty schema-2 document — one open-ended phase, no items. */
+/** An empty document — one open-ended phase, no items. */
 export function emptyContent(): ProtocolContent {
-  return { schema: 2, phases: [emptyPhase(LEGACY_PHASE_ID)] };
+  return { schema: 3, phases: [emptyPhase(LEGACY_PHASE_ID)] };
 }
 
 /** What {@link normalizeContent} accepts. */
@@ -193,7 +239,7 @@ export function normalizeContent(content: ContentDraft): ProtocolContent {
     duration_days: normalizeDuration(phase.duration_days ?? null),
     items: phase.items.map(normalizeItem),
   }));
-  return { schema: 2, phases: phases.length > 0 ? phases : [emptyPhase(LEGACY_PHASE_ID)] };
+  return { schema: 3, phases: phases.length > 0 ? phases : [emptyPhase(LEGACY_PHASE_ID)] };
 }
 
 /** Every item of every phase, in document order. */
@@ -225,6 +271,10 @@ function itemFrom(raw: Record<string, unknown>, index: number, cadence: unknown)
     // default, and the only safe one: a stored protocol must never start
     // buzzing the phone because the app was updated.
     remind: raw['remind'],
+    // Schema 3. Absent on every v1 and v2 document, which reads as no link
+    // and no rotation — exactly what those documents meant.
+    routine_id: raw['routine_id'],
+    sessions: raw['sessions'],
   });
 }
 
@@ -246,7 +296,9 @@ export function parseProtocolContent(json: string | null | undefined): ProtocolC
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return emptyContent();
   const doc = parsed as Record<string, unknown>;
 
-  // --- schema 2: ordered phases ---------------------------------------------
+  // --- schema 2 and 3: ordered phases ---------------------------------------
+  // One path for both: schema 3 only ADDS two optional item keys, and a v2
+  // document simply has neither. Both normalise to schema 3 in memory.
   if (Array.isArray(doc['phases'])) {
     const phases: ProtocolPhase[] = [];
     for (const entry of doc['phases']) {
@@ -263,12 +315,12 @@ export function parseProtocolContent(json: string | null | undefined): ProtocolC
         items: titledObjects(phase['items']).map((raw, i) => itemFrom(raw, i, raw['cadence'])),
       });
     }
-    return { schema: 2, phases: phases.length > 0 ? phases : [emptyPhase(LEGACY_PHASE_ID)] };
+    return { schema: 3, phases: phases.length > 0 ? phases : [emptyPhase(LEGACY_PHASE_ID)] };
   }
 
   // --- schema 1: one flat item list, everything daily, one open-ended phase --
   return {
-    schema: 2,
+    schema: 3,
     phases: [
       {
         id: LEGACY_PHASE_ID,
@@ -306,6 +358,11 @@ export function validateContent(content: ProtocolContent): string | null {
       if (item.title.trim() === '') return `An item in phase ${i + 1} has no name.`;
       if (item.cadence.kind === 'weekdays' && item.cadence.days.length === 0) {
         return `"${item.title}" is set to specific days but names none.`;
+      }
+      // A rotation of one is a linked item with extra steps; say so rather
+      // than store a rotation that never rotates.
+      if (item.sessions !== undefined && item.sessions.length < 2) {
+        return `"${item.title}" is a rotation with one session. Add another, or link the one workout instead.`;
       }
     }
   }

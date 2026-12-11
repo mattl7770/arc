@@ -119,6 +119,20 @@ type MissionExtras = {
    * never take back a tick he made himself.
    */
   by_workout?: string;
+  /**
+   * Round 4 (C1, P1, P2), written by the generator (mission-generate.ts, where
+   * each is documented): the saved workout this row is, a rotation row's
+   * session and its title, and who picked it and why. `done_session` is the
+   * training tick's: the session that actually ticked a rotation row, removed
+   * with `by_workout` on any other status.
+   */
+  routine?: string;
+  session?: string;
+  session_title?: string;
+  rotation?: { s: string; r: string; t: string }[];
+  pick_by?: 'coach' | 'owner';
+  pick_why?: string;
+  done_session?: string;
 };
 
 /** Fallback display label when an entry has no stored `category`. */
@@ -153,9 +167,16 @@ function parseExtras(value: string | null): MissionExtras {
  */
 export function toMissionItem(row: LogEntryRow, date?: string): MissionItem {
   const extras = parseExtras(row.value);
+  // A rotation row prints its SESSION (the one done, once done), not the
+  // item's own title — "Pull Day", not "Lift". The stored title stays the
+  // item's, because it is what the re-derive matches the row by.
+  const sessionId = extras.done_session ?? extras.session;
+  const sessionTitle = Array.isArray(extras.rotation)
+    ? (extras.rotation.find((s) => s.s === sessionId)?.t ?? extras.session_title)
+    : undefined;
   return {
     id: row.id,
-    title: row.title,
+    title: sessionTitle ?? row.title,
     scheduledTime: row.scheduled_time ?? undefined,
     status: row.status as MissionStatus,
     category: extras.category ?? CATEGORY_BY_TYPE[row.type],
@@ -186,6 +207,11 @@ export function toMissionItem(row: LogEntryRow, date?: string): MissionItem {
     protocolId: row.protocol_id ?? undefined,
     itemId: extras.item,
     carriedFrom: extras.carried === true ? extras.carried_from : undefined,
+    routineId: extras.routine,
+    rotation:
+      Array.isArray(extras.rotation) && sessionId
+        ? { sessionId, pickBy: extras.pick_by, pickWhy: extras.pick_why }
+        : undefined,
   };
 }
 
@@ -694,8 +720,9 @@ export function setMissionStatus(
               completed_at = NULL,
               value = CASE
                 WHEN json_extract(value, '$.done_on') IS NULL
-                 AND json_extract(value, '$.by_workout') IS NULL THEN value
-                ELSE json_remove(value, '$.done_on', '$.by_workout')
+                 AND json_extract(value, '$.by_workout') IS NULL
+                 AND json_extract(value, '$.done_session') IS NULL THEN value
+                ELSE json_remove(value, '$.done_on', '$.by_workout', '$.done_session')
               END
         WHERE id = ?`,
       [status as LogEntryStatus, id]

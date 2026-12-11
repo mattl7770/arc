@@ -27,11 +27,18 @@
  *   mission, so it takes its turn like any other.
  * - **Earliest** is Home's own order: scheduled time, untimed last, then
  *   insertion (`listMission`'s ORDER BY).
- * - **Names a saved workout**: there is no link field between a protocol item
- *   and a saved workout, so a row names one when its title IS a saved
- *   workout's name — trimmed, case-folded, otherwise exact. Never a substring
- *   or a fuzzy match (the Labs rule: `Push` is not `Push Day`). The session
- *   matches when its `routine_id` is that workout.
+ * - **Names a saved workout**: since round 4 (C1) an item may LINK one, and
+ *   its row carries the link (`value.routine`); a rotation row (P1) names
+ *   every session's workout (`value.rotation`). A row with neither still names
+ *   one when its title IS a saved workout's name — trimmed, case-folded,
+ *   otherwise exact. Never a substring or a fuzzy match (the Labs rule: `Push`
+ *   is not `Push Day`). The session matches when its `routine_id` is that
+ *   workout.
+ * - **A rotation row says which session ticked it.** When the finished
+ *   workout is a different session of the rotation from the one the row
+ *   showed, the tick stamps `value.done_session`, so the row reads as what was
+ *   done and the order (src/lib/protocols/rotation.ts) advances past it. A
+ *   different session than planned is still the rotation done for the day.
  *
  * ## What never ticks
  *
@@ -69,6 +76,8 @@
 import type { Database } from '../database';
 import type { LogEntryRow } from '../types';
 import { arriveDay } from '../seed';
+import { sessionForRoutine } from '@/lib/protocols/rotation';
+
 import { NOT_REMOVED_SQL, PLANNED_ROW_SQL, setMissionStatus, toMissionItem } from './mission';
 import { rederiveDaysAhead } from './mission-generate';
 
@@ -136,7 +145,8 @@ export function trainingRowFor(
   session: SessionForTick,
   today: string
 ): { id: string; title: string } | null {
-  return eligibleTrainingRows(db, session, today)[0] ?? null;
+  const row = eligibleTrainingRows(db, session, today)[0];
+  return row ? { id: row.id, title: row.title } : null;
 }
 
 /**
@@ -149,7 +159,7 @@ function eligibleTrainingRows(
   db: Database,
   session: SessionForTick,
   today: string
-): { id: string; title: string }[] {
+): EligibleRow[] {
   if (session.away || session.date !== today) return [];
   const training = openTrainingRows(db, today);
   if (training.length === 0) return [];
@@ -169,16 +179,63 @@ function eligibleTrainingRows(
   // the named row wins over the earliest open one); then the unnamed rows,
   // each group in Home's order. A row named for a different workout is never
   // eligible.
-  const own: { id: string; title: string }[] = [];
-  const unnamed: { id: string; title: string }[] = [];
+  const own: EligibleRow[] = [];
+  const unnamed: EligibleRow[] = [];
   for (const row of training) {
-    const names = named.get(nameKey(row.title));
-    if (names === undefined) unnamed.push({ id: row.id, title: row.title });
+    const link = rowLink(row);
+    const title = toMissionItem(row).title;
+    // A linked row names exactly its links (C1, P1); only a row with none
+    // falls back to naming a workout by its title.
+    const names = link.routines.length > 0 ? new Set(link.routines) : named.get(nameKey(row.title));
+    if (names === undefined) unnamed.push({ id: row.id, title, doneSession: null });
     else if (session.routineId !== null && names.has(session.routineId)) {
-      own.push({ id: row.id, title: row.title });
+      own.push({
+        id: row.id,
+        title,
+        doneSession:
+          link.sessions.length > 0
+            ? sessionForRoutine(link.sessions, session.routineId, link.session)
+            : null,
+      });
     }
   }
   return [...own, ...unnamed];
+}
+
+/** One row a session may tick, and — on a rotation row — the session it stands for. */
+type EligibleRow = { id: string; title: string; doneSession: string | null };
+
+/** The round-4 links a row carries: its workout(s), and a rotation's sessions. */
+function rowLink(row: LogEntryRow): {
+  routines: string[];
+  sessions: { id: string; routine_id: string }[];
+  session: string | null;
+} {
+  let value: { routine?: unknown; rotation?: unknown; session?: unknown } = {};
+  try {
+    value = row.value ? (JSON.parse(row.value) as typeof value) : {};
+  } catch {
+    value = {};
+  }
+  const sessions = Array.isArray(value.rotation)
+    ? value.rotation.flatMap((entry: unknown) => {
+        const e = entry as { s?: unknown; r?: unknown } | null;
+        return e && typeof e.s === 'string' && typeof e.r === 'string'
+          ? [{ id: e.s, routine_id: e.r }]
+          : [];
+      })
+    : [];
+  const routines =
+    sessions.length > 0
+      ? sessions.map((s) => s.routine_id)
+      : typeof value.routine === 'string'
+        ? [value.routine]
+        : [];
+  return {
+    routines,
+    sessions,
+    session: typeof value.session === 'string' ? value.session : null,
+  };
 }
 
 /**
@@ -244,6 +301,16 @@ export function tickTrainingForWorkout(
         WHERE id = ? AND status = 'completed'`,
       [workoutId, row.id]
     );
+    // A rotation row ticked by a different session of it than it showed says
+    // which one was done (the order reads it); its own session needs no mark.
+    if (row.doneSession !== null) {
+      db.run(
+        `UPDATE log_entries SET value = json_set(value, '$.done_session', ?)
+          WHERE id = ? AND status = 'completed'
+            AND COALESCE(json_extract(value, '$.session'), '') <> ?`,
+        [row.doneSession, row.id, row.doneSession]
+      );
+    }
   });
   rederiveDaysAhead(db, today);
   return { entryId: row.id, workoutId, title: row.title, date: today };
