@@ -18,7 +18,26 @@ import { StackHeader } from '@/components/ui/stack-header';
 import { palette } from '@/constants/theme';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
 import { getDb } from '@/lib/db/client';
-import { getMeal, listMealItems, replaceMealItems } from '@/lib/db/repositories/nutrition';
+import {
+  getMeal,
+  listMealItems,
+  refreshMealName,
+  replaceMealItems,
+} from '@/lib/db/repositories/nutrition';
+import { downscaleJpeg, pickPhotoBase64 } from '@/lib/media/photo-library';
+import {
+  attachMealPhoto,
+  type CapturedPhoto,
+  mealPhotosBase64,
+} from '@/lib/media/meal-photo-store';
+import {
+  ArcCameraView,
+  type CameraHandle,
+  isCameraAvailable,
+  useCameraPermission,
+} from '@/lib/media/camera';
+import { changeLine, mealChanges } from '@/lib/nutrition/meal-changes';
+import { reviewKcal as rowKcal } from '@/lib/nutrition/review-rows';
 import { assembleMealItems, type MealItemNode } from '@/lib/nutrition/composite';
 import { queueMealRevision } from '@/lib/db/repositories/pending-estimates';
 import {
@@ -27,6 +46,7 @@ import {
   type MealEstimate,
   loggedToRevisionItems,
   MealEstimationUnavailableError,
+  reassessMeal,
   reviseMeal,
 } from '@/lib/nutrition/estimate';
 import { caffeineMgOf } from '@/lib/nutrition/caffeine-cutoff';
@@ -92,9 +112,14 @@ import type { WebSearchSummary } from '@/lib/ai/web-search';
 
 type Phase =
   | { kind: 'input' }
+  /** The Photo door's viewfinder (round 4, L3). */
+  | { kind: 'camera' }
   | { kind: 'working' }
   | {
       kind: 'review';
+      /** The model's title for the whole meal — a reassessment renames the
+       *  meal with it on save, unless he typed the name (L6). */
+      title: string;
       notes: string | null;
       searches: WebSearchSummary[];
       /** The one line owed after the API refused search on this key, or null. */
@@ -109,8 +134,22 @@ export default function MealReviseScreen() {
   const router = useRouter();
   // `issue` is the meal screen's one question, answered (0066, item 86): a
   // macros correction is usually read off a label, so the example says so.
-  const { id, issue } = useLocalSearchParams<{ id?: string; issue?: string }>();
+  const { id, issue, mode } = useLocalSearchParams<{
+    id?: string;
+    issue?: string;
+    /** Round 4, L3: the meal screen's Photo and Describe doors. Either one
+     *  REASSESSES the whole meal from its photos and items; absent is the
+     *  plain correction ("Adjust with AI"). */
+    mode?: string;
+  }>();
   const mealId = typeof id === 'string' ? id : '';
+  const reassess = mode === 'photo' || mode === 'describe';
+  const [permission, requestPermission] = useCameraPermission();
+  const cameraRef = useRef<CameraHandle | null>(null);
+  const Camera = ArcCameraView;
+  // The new photo, held until Save attaches it to the meal (as the estimator
+  // holds its own): a discarded reassessment leaves no file behind.
+  const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
 
   // Read once in the initializer (op-sqlite is synchronous). The meal cannot
   // change underneath this screen in a single-user app, and re-reading on focus
@@ -124,7 +163,9 @@ export default function MealReviseScreen() {
   const { units } = useUnitPreferences();
 
   const available = isMealEstimationAvailable();
-  const [phase, setPhase] = useState<Phase>({ kind: 'input' });
+  const [phase, setPhase] = useState<Phase>(() =>
+    mode === 'photo' && isCameraAvailable() ? { kind: 'camera' } : { kind: 'input' }
+  );
   const [instruction, setInstruction] = useState('');
   // The review's rows, every edit the table can make, and the Undo for its ×
   // (src/hooks/use-review-draft.ts) — shared with app/meal-estimate.tsx.
@@ -155,14 +196,86 @@ export default function MealReviseScreen() {
     asking.begin(estimate.questions);
     setPhase({
       kind: 'review',
+      title: estimate.title,
       notes: estimate.notes,
       searches: estimate.searches ?? [],
       notice: apiKeyStore.takeWebSearchNotice(),
     });
   };
 
+  /**
+   * The Photo and Describe doors (round 4, L3): the whole meal reassessed from
+   * every photo it has, its items as they stand, and the new photo and/or
+   * words. Same review as a correction; nothing is written until Save.
+   */
+  const runReassess = async (captured: CapturedPhoto | null) => {
+    if (!meal) return;
+    const words = instruction.trim();
+    if (!captured && words === '') return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPhoto(captured);
+    setPhase({ kind: 'working' });
+    try {
+      const revised = await reassessMeal(
+        { name: meal.name, items: loggedToRevisionItems(beforeTree) },
+        {
+          photos: mealPhotosBase64(getDb(), mealId),
+          newPhoto: captured?.base64Jpeg ?? null,
+          description: words === '' ? null : words,
+        },
+        controller.signal
+      );
+      toReview(groundMealEstimate(getDb(), revised));
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      // Words alone can wait for a connection, as a correction does (0057).
+      // A new photo cannot ride that queue, so it says so instead.
+      if (!captured && isQueueableFailure(error)) {
+        try {
+          queueMealRevision(getDb(), mealId, words);
+          return setPhase({ kind: 'queued' });
+        } catch (queueError) {
+          console.warn('[meal-revise] could not queue the reassessment', queueError);
+        }
+      }
+      setPhase({
+        kind: 'error',
+        message:
+          error instanceof MealEstimationUnavailableError
+            ? error.message
+            : 'Couldn’t reassess this meal. Check your connection and try again.',
+      });
+    }
+  };
+
+  const choosePhoto = async () => {
+    const picked = await pickPhotoBase64();
+    if (picked.kind === 'canceled') return;
+    if (picked.kind !== 'photo') {
+      return setPhase({ kind: 'error', message: 'Couldn’t read that photo. Try another one.' });
+    }
+    await runReassess({ ...picked, source: 'library' });
+  };
+
+  const capturePhoto = async () => {
+    try {
+      const shot = await cameraRef.current?.takePictureAsync({ quality: 0.7 });
+      if (!shot?.uri) return setPhase({ kind: 'input' });
+      const shrunk = await downscaleJpeg(shot.uri, {
+        source: { width: shot.width, height: shot.height },
+      });
+      if (!shrunk) return setPhase({ kind: 'error', message: 'Couldn’t process the photo.' });
+      await runReassess({ ...shrunk, source: 'camera' });
+    } catch {
+      setPhase({ kind: 'error', message: 'Couldn’t take the photo. Describe it instead.' });
+    }
+  };
+
   const run = async () => {
     if (!meal) return;
+    if (reassess) return runReassess(null);
     const text = instruction.trim();
     if (text === '') return;
     abortRef.current?.abort();
@@ -228,6 +341,12 @@ export default function MealReviseScreen() {
   const writeRevision = (items: NewMealItem[]) => {
     try {
       replaceMealItems(getDb(), mealId, items);
+      if (reassess) {
+        // The new photo joins the meal's own, and the name follows the whole
+        // meal by the model's title, unless he typed it (L6).
+        if (photo) attachMealPhoto(getDb(), mealId, photo);
+        refreshMealName(getDb(), mealId, phase.kind === 'review' ? phase.title : null);
+      }
       router.back();
     } catch (error) {
       console.warn('[meal-revise] save failed', error);
@@ -273,11 +392,24 @@ export default function MealReviseScreen() {
   // composite contributes its parts rather than a stored headline.
   const reviewTotal = reviewKcal(rows);
   const beforeKcal = meal.kcal;
+  // What changed, line by line (round 4, L3): the meal as it stands against
+  // the rows on screen, so an edit to a row moves its line too.
+  const changes =
+    phase.kind === 'review'
+      ? mealChanges(
+          beforeTree.map((node) => ({
+            name: node.item.name,
+            kcal: node.kind === 'composite' ? node.rolled.kcal : node.item.kcal,
+          })),
+          rows.map((row) => ({ name: row.name, kcal: rowKcal([row]) }))
+        )
+      : [];
+  const heading = mode === 'photo' ? 'Add a photo' : mode === 'describe' ? 'Describe' : 'Adjust';
 
   return (
     <Screen scroll>
       <View className="pt-2">
-        <StackHeader title="Adjust" parent="Meal" />
+        <StackHeader title={heading} parent="Meal" />
       </View>
 
       <Text className="mt-2 font-serif text-[15px] leading-6 text-ink">{meal.name}</Text>
@@ -285,6 +417,58 @@ export default function MealReviseScreen() {
         {meal.date} · {meal.time ?? '—'}
         {beforeKcal !== null ? ` · ${fmtInt(beforeKcal)} kcal` : ''}
       </Text>
+
+      {phase.kind === 'camera' ? (
+        Camera === null ? (
+          <Text className="mt-6 font-serif text-[14px] leading-6 text-ink-secondary">
+            The camera isn’t in this build. Choose a photo instead.
+          </Text>
+        ) : !permission ? (
+          <Text className="mt-6 font-serif text-[14px] text-ink-secondary">
+            Preparing the camera…
+          </Text>
+        ) : !permission.granted ? (
+          <View className="mt-6">
+            <Text className="font-serif text-[14px] leading-6 text-ink-secondary">
+              Photographing a meal needs camera access.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Allow camera"
+              onPress={() => void requestPermission()}
+              className="mt-3 min-h-[44px] items-center justify-center rounded-btn bg-pine py-3 active:opacity-70">
+              <Text className="font-label text-[13px] font-semibold uppercase tracking-[1.2px] text-pine-on">
+                Allow camera
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View className="mt-4">
+            <View className="aspect-square w-full overflow-hidden border border-hairline bg-ink">
+              <Camera ref={cameraRef} style={{ flex: 1 }} facing="back" />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Capture photo"
+              onPress={() => void capturePhoto()}
+              className="mt-3 min-h-[44px] flex-row items-center justify-center gap-2 rounded-btn bg-pine py-3 active:opacity-70">
+              <Ionicons name="camera" size={18} color={palette.pineOn} />
+              <Text className="font-label text-[13px] font-semibold uppercase tracking-[1.2px] text-pine-on">
+                Capture
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Choose a photo or describe it instead"
+              onPress={() => setPhase({ kind: 'input' })}
+              className="mt-2 min-h-[44px] items-center justify-center active:opacity-60">
+              <Text className="font-label text-[12px] uppercase tracking-[1.2px] text-ink-muted">
+                Choose a photo or add words
+              </Text>
+            </Pressable>
+          </View>
+        )
+      ) : null}
 
       {phase.kind === 'input' || phase.kind === 'working' ? (
         <>
@@ -309,19 +493,25 @@ export default function MealReviseScreen() {
           {/* THE CORRECTION — a capture surface, so a well with a bare input. */}
           <View className="mt-6">
             <Block device="well">
-              <SectionLabel label="What was different" />
+              <SectionLabel label={reassess ? 'What else was there' : 'What was different'} />
               <TextInput
                 value={instruction}
                 onChangeText={setInstruction}
                 placeholder={
-                  issue === 'macros'
-                    ? 'e.g. the label says 20 g protein and 210 kcal'
-                    : 'e.g. that was cooked in olive oil, not butter'
+                  reassess
+                    ? mode === 'photo'
+                      ? 'Optional, e.g. the fries were a large'
+                      : 'e.g. a side of fries and a Coke'
+                    : issue === 'macros'
+                      ? 'e.g. the label says 20 g protein and 210 kcal'
+                      : 'e.g. that was cooked in olive oil, not butter'
                 }
                 placeholderTextColor={palette.inkMuted}
                 multiline
                 editable={phase.kind === 'input'}
-                accessibilityLabel="Describe what was different"
+                accessibilityLabel={
+                  reassess ? 'Describe what else was in the meal' : 'Describe what was different'
+                }
                 className="mt-2 min-h-[72px] font-serif text-[15px] leading-6 text-ink"
               />
             </Block>
@@ -336,9 +526,35 @@ export default function MealReviseScreen() {
             </View>
           ) : (
             <>
+              {mode === 'photo' ? (
+                <View className="mt-3 flex-row gap-2">
+                  {isCameraAvailable() ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Take a photo of the meal"
+                      onPress={() => setPhase({ kind: 'camera' })}
+                      className="min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-btn border border-hairline py-3 active:opacity-60">
+                      <Ionicons name="camera-outline" size={18} color={palette.inkSecondary} />
+                      <Text className="font-label text-[13px] uppercase tracking-[1.2px] text-ink">
+                        Take a photo
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose a photo from the library"
+                    onPress={() => void choosePhoto()}
+                    className="min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-btn border border-hairline py-3 active:opacity-60">
+                    <Ionicons name="images-outline" size={18} color={palette.inkSecondary} />
+                    <Text className="font-label text-[13px] uppercase tracking-[1.2px] text-ink">
+                      Choose a photo
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Apply this correction"
+                accessibilityLabel={reassess ? 'Reassess the meal' : 'Apply this correction'}
                 accessibilityState={{ disabled: instruction.trim() === '' }}
                 disabled={instruction.trim() === ''}
                 onPress={() => void run()}
@@ -358,14 +574,16 @@ export default function MealReviseScreen() {
                       ? 'font-label text-[13px] font-semibold uppercase tracking-[1.2px] text-ink-muted'
                       : 'font-label text-[13px] font-semibold uppercase tracking-[1.2px] text-pine-on'
                   }>
-                  Apply
+                  {reassess ? 'Reassess' : 'Apply'}
                 </Text>
               </Pressable>
 
               <View className="mt-4">
                 <Block device="margin">
                   <Text className="font-serif text-[13px] leading-5 text-ink-muted">
-                    The meal’s time, name and notes are never changed here.
+                    {reassess
+                      ? 'The whole meal is looked at again, with every photo it has. You see what changed before anything is saved.'
+                      : 'The meal’s time, name and notes are never changed here.'}
                   </Text>
                 </Block>
               </View>
@@ -436,6 +654,22 @@ export default function MealReviseScreen() {
             </View>
           ) : null}
 
+          {/* What changed (round 4, L3), above the questions and the table:
+              the lines say it, the table below is the whole record. */}
+          {changes.length > 0 ? (
+            <View className="mb-4">
+              <Block device="margin">
+                {changes.map((change, index) => (
+                  <Text
+                    key={`${change.kind}-${change.name}-${index}`}
+                    className="font-serif text-[13px] leading-5 text-ink-secondary">
+                    {changeLine(change)}
+                  </Text>
+                ))}
+              </Block>
+            </View>
+          ) : null}
+
           {/* Above the table, for the reason it is above the table on the
               estimator: the rows are the answer. */}
           {asking.questions.length > 0 ? (
@@ -468,7 +702,9 @@ export default function MealReviseScreen() {
             {beforeKcal !== null && reviewTotal !== null
               ? `, moving it from ${fmtInt(beforeKcal)} to ${fmtInt(reviewTotal)} kcal`
               : ''}
-            . Its date, time and name are untouched. Going back writes nothing.
+            {reassess
+              ? '. The new photo is kept with it, and its name follows the meal unless you typed it. Going back writes nothing.'
+              : '. Its date, time and name are untouched. Going back writes nothing.'}
           </Text>
 
           <Pressable

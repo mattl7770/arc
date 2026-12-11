@@ -6656,10 +6656,15 @@ console.log('\n24. 2026-09-23 — Undo, Combine, and a multi-scan meal’s name'
     ' · 107 kcal',
     'Undo removing Banana',
     // The receipt sits above the plate's closing row, where the item was.
-    'Add food to this meal',
+    // Round 4, L3: that row is the four doors.
+    'Search for a food to add to this meal',
+    'Add a photo; the whole meal is reassessed',
+    'Describe what else was eaten; the whole meal is reassessed',
+    'Scan a barcode into this meal',
   ]);
-  detail !== null && detail.indexOf('Removed Banana') < detail.indexOf('Add food to this meal')
-    ? ok('meal-detail: the receipt is the plate’s row above Add food')
+  detail !== null &&
+  detail.indexOf('Removed Banana') < detail.indexOf('Add a photo; the whole meal is reassessed')
+    ? ok('meal-detail: the receipt is the plate’s row above the four doors')
     : bad('meal-detail: receipt placement');
   refute(
     'meal-detail (another meal)',
@@ -9755,7 +9760,7 @@ console.log('\n40. Item 86 — was this estimate right? Good / Off, the one ques
     'This estimate was off',
   ]);
   unrated !== null &&
-  unrated.indexOf('Was this right?') > unrated.indexOf('Add food to this meal') &&
+  unrated.indexOf('Was this right?') > unrated.indexOf('Search for a food to add to this meal') &&
   unrated.indexOf('Was this right?') < unrated.indexOf('Adjust with AI')
     ? ok('one place: between the Items plate and the Actions — never a modal')
     : bad('rating line placement');

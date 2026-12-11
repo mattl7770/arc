@@ -421,6 +421,20 @@ function PendingEstimatePlate({
   );
 }
 
+/** The meal screen's four doors for adding to it (round 4, L3). */
+const ADD_DOORS: {
+  label: string;
+  spoken: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  to: 'revise' | 'scan' | 'search';
+  mode?: 'photo' | 'describe';
+}[] = [
+  { label: 'Photo', spoken: 'Add a photo; the whole meal is reassessed', icon: 'camera-outline', to: 'revise', mode: 'photo' },
+  { label: 'Describe', spoken: 'Describe what else was eaten; the whole meal is reassessed', icon: 'create-outline', to: 'revise', mode: 'describe' },
+  { label: 'Scan', spoken: 'Scan a barcode into this meal', icon: 'barcode-outline', to: 'scan' },
+  { label: 'Search', spoken: 'Search for a food to add to this meal', icon: 'search-outline', to: 'search' },
+];
+
 /** One ruled row of an action plate. */
 function ActionRow({
   icon,
@@ -1432,14 +1446,34 @@ export default function MealDetailScreen() {
               plate, where the item was, above the way to add one. */}
           {undo ? <UndoRow offer={undo} onUndo={undoRemoval} /> : null}
 
+          {/* Four ways to add to this meal (round 4, L3): Photo and Describe
+              reassess the WHOLE meal and show what changed before saving
+              (app/meal-revise.tsx); Scan and Search add a catalog food. */}
           <View className="mt-1">
-            <ActionRow
-              icon="add"
-              label="Add food"
-              first={false}
-              accessibilityLabel="Add food to this meal"
-              onPress={() => router.push({ pathname: '/food-search', params: { mealId: meal.id } })}
-            />
+            <Divider first={false} />
+            <View className="flex-row py-1">
+              {ADD_DOORS.map((door) => (
+                <Pressable
+                  key={door.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={door.spoken}
+                  onPress={() =>
+                    router.push(
+                      door.to === 'revise'
+                        ? { pathname: '/meal-revise', params: { id: meal.id, mode: door.mode } }
+                        : door.to === 'scan'
+                          ? { pathname: '/barcode-scan', params: { mealId: meal.id } }
+                          : { pathname: '/food-search', params: { mealId: meal.id } }
+                    )
+                  }
+                  className="min-h-[52px] flex-1 items-center justify-center gap-1 py-2 active:opacity-60">
+                  <Ionicons name={door.icon} size={18} color={palette.inkSecondary} />
+                  <Text className="font-label text-[11px] uppercase tracking-[1.2px] text-ink">
+                    {door.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
         </Block>
       </View>

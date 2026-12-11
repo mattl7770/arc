@@ -1358,7 +1358,11 @@ export const MEAL_REVISION_SYSTEM_PROMPT = [
 export function buildMealRevisionRequest(
   meal: MealRevisionSubject,
   instruction: string,
-  options: EstimatorOptions = NO_ESTIMATOR_OPTIONS
+  options: EstimatorOptions = NO_ESTIMATOR_OPTIONS,
+  /** The meal's photos as base64 JPEGs, oldest first — a whole-meal
+   *  reassessment's (round 4, L3). Absent on a plain correction, whose request
+   *  is then byte-identical to before. */
+  images: readonly string[] = []
 ): MealEstimationRequest {
   const line = (item: MealRevisionItem, indent: string): string[] => {
     // EVERY micro the item records, by the key the model answers in (sodium
@@ -1433,9 +1437,91 @@ export function buildMealRevisionRequest(
   ].join('\n');
   return {
     system: MEAL_REVISION_SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: [{ type: 'text', text }] }],
+    messages: [
+      {
+        role: 'user',
+        content: [
+          // Images before the text, as the vision docs recommend.
+          ...images.map(
+            (data): VisionImageBlock => ({
+              type: 'image',
+              source: { type: 'base64', media_type: 'image/jpeg', data },
+            })
+          ),
+          { type: 'text', text },
+        ],
+      },
+    ],
     ...estimatorContext(options),
   };
+}
+
+/** At most this many photos ride one reassessment: the newest, the new one last. */
+export const REASSESS_MAX_PHOTOS = 4;
+
+/**
+ * The "correction" a whole-meal reassessment sends (round 4, L3; the owner:
+ * "a photo or description reassesses the WHOLE meal from all its photos and
+ * current items, and shows what changed before saving"). It rides the
+ * revision prompt's user turn, so the prompt and its ceiling do not move.
+ */
+export function reassessInstruction(input: {
+  description: string | null;
+  photos: number;
+  newPhoto: boolean;
+}): string {
+  const lines: string[] = [];
+  if (input.photos > 0) {
+    lines.push(
+      input.newPhoto
+        ? `${input.photos} photo${input.photos === 1 ? '' : 's'} of this meal are attached; the last one is new and shows more of what was eaten.`
+        : `${input.photos} photo${input.photos === 1 ? '' : 's'} of this meal are attached.`
+    );
+  }
+  const words = (input.description ?? '').trim();
+  if (words !== '') lines.push(`Also eaten, in the user's words: ${words}`);
+  lines.push(
+    'Reassess the WHOLE meal from every photo and the items as they stand: add what is new, ' +
+      'adjust what the new evidence changes, keep what it does not, and give a title for the ' +
+      'whole meal.'
+  );
+  return lines.join(' ');
+}
+
+/**
+ * Reassess a logged meal as a whole (round 4, L3): its photos, its items as
+ * they stand, plus a new photo and/or words. One turn through the revision
+ * path (`meal_revision`), so it parses, grounds and reviews exactly as a
+ * correction does. NOT written: the caller shows what changed and saves on
+ * his tap.
+ */
+export async function reassessMeal(
+  meal: MealRevisionSubject,
+  input: { photos: readonly string[]; newPhoto: string | null; description: string | null },
+  signal?: AbortSignal
+): Promise<MealEstimate> {
+  const apiKey = apiKeyStore.get();
+  const fetchImpl = loadStreamingFetch();
+  if (!apiKey || !fetchImpl) throw new MealEstimationUnavailableError();
+  const images = [
+    ...input.photos.slice(-(REASSESS_MAX_PHOTOS - (input.newPhoto ? 1 : 0))),
+    ...(input.newPhoto ? [input.newPhoto] : []),
+  ];
+  const req = buildMealRevisionRequest(
+    meal,
+    reassessInstruction({
+      description: input.description,
+      photos: images.length,
+      newPhoto: input.newPhoto !== null,
+    }),
+    currentEstimatorOptions(),
+    images
+  );
+  const turn = await runEstimatorTurn({ apiKey, fetchImpl }, req, 'meal_revision', signal);
+  if (turn.refused) {
+    throw new MealEstimateRefusedError('The model declined to reassess this meal.');
+  }
+  return { ...parseMealEstimate(turn.text), searches: turn.searches };
 }
 
 /**

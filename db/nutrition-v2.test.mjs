@@ -8365,6 +8365,83 @@ console.log('94b. round 4 L6 — a meal is renamed when its contents change, nev
     : bad('rename wiring');
 }
 
+console.log('94c. round 4 L3 — Photo · Describe reassess the whole meal, and say what changed');
+{
+  const est = await import('../src/lib/nutrition/estimate.ts');
+  const changes = await import('../src/lib/nutrition/meal-changes.ts');
+  const photoStore = await import('../src/lib/media/meal-photo-store.ts');
+  const subject = { name: 'Lunch', items: [{ name: 'Burger', amount: 250, unit: 'g', kcal: 600,
+    protein_g: 30, carbs_g: 40, fat_g: 30, fiber_g: null, micros: null, pieces: null, components: null }] };
+  const plain = est.buildMealRevisionRequest(subject, 'it had cheese');
+  const withPhotos = est.buildMealRevisionRequest(subject, 'x', est.NO_ESTIMATOR_OPTIONS, ['AAA', 'BBB']);
+  plain.messages[0].content.length === 1 &&
+  plain.messages[0].content[0].type === 'text' &&
+  withPhotos.messages[0].content.map((b) => b.type).join() === 'image,image,text' &&
+  withPhotos.messages[0].content[1].source.data === 'BBB' &&
+  withPhotos.system === est.MEAL_REVISION_SYSTEM_PROMPT
+    ? ok('a correction is unchanged; a reassessment sends the photos first, the prompt untouched')
+    : bad('revision images');
+  const words = est.reassessInstruction({ description: 'a side of fries', photos: 2, newPhoto: true });
+  const noPhoto = est.reassessInstruction({ description: 'a Coke', photos: 0, newPhoto: false });
+  words.includes('2 photos of this meal are attached; the last one is new') &&
+  words.includes("Also eaten, in the user's words: a side of fries") &&
+  words.includes('Reassess the WHOLE meal') &&
+  !noPhoto.includes('attached') &&
+  noPhoto.includes('a Coke')
+    ? ok('the instruction names the photos, the new one, his words, and asks for the whole meal')
+    : bad('reassessInstruction', words);
+  est.REASSESS_MAX_PHOTOS === 4 &&
+  /\.\.\.input\.photos\.slice\(-\(REASSESS_MAX_PHOTOS - \(input\.newPhoto \? 1 : 0\)\)\)/.test(
+    src2('src/lib/nutrition/estimate.ts')
+  )
+    ? ok('…at most four photos, the newest kept, the new one last (pin)')
+    : bad('photo cap');
+
+  // The stored photos, oldest first, a missing file skipped.
+  const { db } = freshDb();
+  const meal = logMealWithItems(db, { date: TODAY, time: '12:00', name: 'Lunch', items: [{ name: 'Burger', kcal: 600 }] }).mealId;
+  nutritionRepo.insertMealPhoto(db, { meal_id: meal, file_name: 'a.jpg', source: 'camera' });
+  nutritionRepo.insertMealPhoto(db, { meal_id: meal, file_name: 'gone.jpg', source: 'camera' });
+  nutritionRepo.insertMealPhoto(db, { meal_id: meal, file_name: 'b.jpg', source: 'library' });
+  const files = { 'a.jpg': 'A64', 'b.jpg': 'B64' };
+  const store = { readBase64: (n) => files[n] ?? null, write: () => true, remove: () => true, exists: (n) => n in files, uri: (n) => n };
+  JSON.stringify(photoStore.mealPhotosBase64(db, meal, store)) === '["A64","B64"]' &&
+  photoStore.mealPhotosBase64(db, meal, null).length === 0
+    ? ok('the meal’s photos are read oldest first; a missing file is skipped; no store is none')
+    : bad('mealPhotosBase64', JSON.stringify(photoStore.mealPhotosBase64(db, meal, store)));
+
+  // What changed.
+  const lines = changes
+    .mealChanges(
+      [{ name: 'Burger', kcal: 600 }, { name: 'Bun', kcal: 150 }, { name: 'Pickles', kcal: 5 }],
+      [{ name: 'burger', kcal: 650 }, { name: 'Pickles', kcal: 7 }, { name: 'Fries', kcal: 380 }]
+    )
+    .map(changes.changeLine);
+  JSON.stringify(lines) ===
+  JSON.stringify(['burger: 600 → 650 kcal', 'Added Fries, 380 kcal', 'Removed Bun, 150 kcal'])
+    ? ok('added, removed and changed, by name; a 2 kcal drift is not a change')
+    : bad('mealChanges', JSON.stringify(lines));
+  changes.mealChanges([{ name: 'Rice', kcal: 200 }, { name: 'Rice', kcal: 200 }], [{ name: 'Rice', kcal: 200 }])
+    .map(changes.changeLine).join() === 'Removed Rice, 200 kcal'
+    ? ok('two rows of one name are matched one to one')
+    : bad('duplicate names');
+
+  // The screens: four doors on the meal, the reassess path's save.
+  const detail = src2('app/meal-detail.tsx');
+  const revise = src2('app/meal-revise.tsx');
+  /label: 'Photo'[\s\S]*label: 'Describe'[\s\S]*label: 'Scan'[\s\S]*label: 'Search'/.test(detail) &&
+  detail.includes("pathname: '/meal-revise', params: { id: meal.id, mode: door.mode }") &&
+  detail.includes("pathname: '/barcode-scan', params: { mealId: meal.id }")
+    ? ok('the meal screen has Photo · Describe · Scan · Search (pin)')
+    : bad('doors');
+  revise.includes('photos: mealPhotosBase64(getDb(), mealId)') &&
+  revise.includes('if (photo) attachMealPhoto(getDb(), mealId, photo);') &&
+  revise.includes("refreshMealName(getDb(), mealId, phase.kind === 'review' ? phase.title : null)") &&
+  revise.indexOf('replaceMealItems(getDb(), mealId, items)') < revise.indexOf('refreshMealName(getDb(), mealId')
+    ? ok('reassess sends every photo; Save replaces items, keeps the new photo, renames by the model’s title (pin)')
+    : bad('revise wiring');
+}
+
 console.log('95. a repeat is offered as a food on the third identical log — once');
 {
   const { figuresClose, foodKey, REPEAT_OFFER_AFTER } = repeats;
