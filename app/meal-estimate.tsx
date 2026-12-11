@@ -54,6 +54,8 @@ import type { NewMealItem } from '@/lib/nutrition/types';
 import { apiKeyStore } from '@/lib/ai/api-key-store';
 import type { WebSearchSummary } from '@/lib/ai/web-search';
 import { joinNearbyMealWithUndo } from '@/lib/nutrition/undo-offers';
+import { ORDER_PHOTO_CONTEXT } from '@/lib/nutrition/share-order';
+import { readSharedImageBase64 } from '@/lib/recipes/incoming-share';
 
 /**
  * AI meal estimation → editable review (docs/nutrition-subapp.md §6). Describe a
@@ -165,10 +167,14 @@ export default function MealEstimateScreen() {
   // `describe` is a description typed elsewhere — the quick-log box behind the
   // Action Button (app/quick-log.tsx, item 63). It fills the field and runs
   // the estimate once, on arrival; the review is still the only way to a write.
-  const { start, describe, date } = useLocalSearchParams<{
+  // `sharedPhoto` is a screenshot of a food ORDER shared in from another app
+  // (round 4, L9, app/share-choose.tsx): estimated once, on arrival, with the
+  // order context, like a handed-over description.
+  const { start, describe, date, sharedPhoto } = useLocalSearchParams<{
     start?: string;
     describe?: string;
     date?: string;
+    sharedPhoto?: string;
   }>();
   // The Eat tab's day in view (round 4, E4): today unless it opened on a past
   // day. Read fresh at each write so a screen left open across the boundary
@@ -315,6 +321,34 @@ export default function MealEstimateScreen() {
     if (handedOver.current || handoff === '' || !available || start === 'camera') return;
     handedOver.current = true;
     void run({ kind: 'text', description: handoff });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * A shared order SCREENSHOT (round 4, L9, app/share-choose.tsx): read off
+   * disk, then estimated once as a photo with the order context. The state
+   * is set in the read's callback, never in the effect body.
+   */
+  useEffect(() => {
+    if (handedOver.current || !available || typeof sharedPhoto !== 'string') return;
+    if (sharedPhoto === '') return;
+    handedOver.current = true;
+    void readSharedImageBase64(sharedPhoto).then((base64) =>
+      base64
+        ? run(
+            {
+              kind: 'photo',
+              base64Jpeg: base64,
+              mediaType: 'image/jpeg',
+              description: ORDER_PHOTO_CONTEXT,
+            },
+            { base64Jpeg: base64, width: null, height: null, source: 'library' }
+          )
+        : setPhase({
+            kind: 'error',
+            message: 'Couldn’t read the shared image. Describe the order instead.',
+          })
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

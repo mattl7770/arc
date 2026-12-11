@@ -1089,6 +1089,19 @@ export function applyAnswer(rows: ReviewItem[], effect: QuestionEffect): ReviewI
     ];
   }
 
+  // Round 4, L8: the runs disagreed, and he said how big it was. Every top row
+  // scales by the one factor, each exactly as a scale_item on it would.
+  if (effect.kind === 'scale_all') {
+    // By KEY, not by name: two rows may share a name.
+    return rows.reduce(
+      (next, row) =>
+        isComposite(row)
+          ? scaleComposite(next, row.key, effect.factor)
+          : next.map((r) => (r.key === row.key ? scalePlainTop(r, effect.factor) : r)),
+      rows
+    );
+  }
+
   const found = namedRow(rows, effect.name);
   if (!found) return rows;
   const targetKey = found.part ? found.part.key : found.top.key;
@@ -1104,21 +1117,7 @@ export function applyAnswer(rows: ReviewItem[], effect: QuestionEffect): ReviewI
     return scaleComposite(rows, found.top.key, effect.factor);
   }
   return rows.map((row) => {
-    if (row.key === targetKey)
-      return {
-        ...scaleRow(row, effect.factor),
-        components: row.components,
-        expanded: row.expanded,
-        scaleFrom: null,
-        countFrom: null,
-        // A plain row's own count of pieces (2026-09-25) is a fact about the
-        // whole row, so what scales the row moves it: "how many eggs? 3" is a
-        // scale of 3/2, and it reads `3 eggs`. It never has a whole.
-        pieces: row.pieces ? { ...row.pieces, count: row.pieces.count * effect.factor } : null,
-        wholeCount: row.wholeCount,
-        countText: null,
-        wholeText: row.wholeText,
-      };
+    if (row.key === targetKey) return scalePlainTop(row, effect.factor);
     if (!row.components.some((c) => c.key === targetKey)) return row;
     return {
       ...row,
@@ -1130,6 +1129,24 @@ export function applyAnswer(rows: ReviewItem[], effect: QuestionEffect): ReviewI
       countFrom: null,
     };
   });
+}
+
+/** A plain top-level row scaled by `factor` — a scale_item's arithmetic. */
+function scalePlainTop(row: ReviewItem, factor: number): ReviewItem {
+  return {
+    ...scaleRow(row, factor),
+    components: row.components,
+    expanded: row.expanded,
+    scaleFrom: null,
+    countFrom: null,
+    // A plain row's own count of pieces (2026-09-25) is a fact about the
+    // whole row, so what scales the row moves it: "how many eggs? 3" is a
+    // scale of 3/2, and it reads `3 eggs`. It never has a whole.
+    pieces: row.pieces ? { ...row.pieces, count: row.pieces.count * factor } : null,
+    wholeCount: row.wholeCount,
+    countText: null,
+    wholeText: row.wholeText,
+  };
 }
 
 // --- Answering SEVERAL questions (2026-09-23) --------------------------------

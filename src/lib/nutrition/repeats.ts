@@ -301,6 +301,77 @@ export function usualFoodsContext(foods: readonly UsualFood[]): string | null {
 
 // --- 64 — a drink's usual add-ons --------------------------------------------
 
+/**
+ * Words that say how much or how it was served, never what it is (round 4,
+ * L5). Dropped from an add-on key only.
+ */
+const ADD_ON_FILLER = new Set([
+  'a', 'an', 'the', 'of', 'my', 'usual', 'cup', 'mug', 'glass', 'small', 'medium', 'med',
+  'large', 'regular', 'reg', 'tall', 'grande', 'venti', 'single', 'double', 'triple', 'hot',
+  'iced', 'ml', 'g', 'oz', 'splash', 'dash', 'some',
+]);
+
+/**
+ * The key an ADD-ON CHIP groups by (round 4, L5: the chips "rarely show",
+ * because "Flat white" and "Flat white, large" were two foods to them, and
+ * "Oat milk" and "Oat milk (60 ml)" two add-ons).
+ *
+ * Deterministic and narrow: lower case; anything in brackets and anything
+ * after " with " dropped ("Coffee with milk" is the coffee, the milk being the
+ * add-on); punctuation to spaces; size and serving words dropped
+ * ({@link ADD_ON_FILLER}) and bare numbers with them; a plural's trailing s
+ * dropped (not "ss"/"us"). What is left, in order, is the key. Empty after all
+ * that (a name made only of filler) falls back to the plain normalized name.
+ *
+ * **Chips only.** The usual foods and the Save-as-a-food offer keep
+ * {@link foodKey}: a chip is a suggestion he taps or ignores, so merging two
+ * spellings costs nothing, while a saved food or a figure the estimator is
+ * told is a record, and the exact-name rule guards a record.
+ */
+export function addOnNameKey(name: string): string {
+  const base = normalizeFoodName(name)
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/\s+with\s+.*$/, ' ')
+    .replace(/[^a-z0-9]+/g, ' ');
+  const words = base
+    .split(' ')
+    .filter((word) => word !== '' && !ADD_ON_FILLER.has(word) && !/^[0-9]+$/.test(word))
+    .filter((word) => !/^[0-9]+(ml|g|oz)$/.test(word))
+    .map((word) =>
+      word.length > 3 && word.endsWith('ies')
+        ? `${word.slice(0, -3)}y`
+        : word.length > 3 && word.endsWith('s') && !/(ss|us)$/.test(word)
+          ? word.slice(0, -1)
+          : word
+    );
+  return words.length > 0 ? words.join(' ') : normalizeFoodName(name);
+}
+
+/** The key two add-on rows (or a drink and its earlier logs) share. */
+export function addOnKey(item: { name: string }): string {
+  return `addon:${addOnNameKey(item.name)}`;
+}
+
+/**
+ * Whether one item is the drink of its meal rather than an add-on to it: no
+ * other DRINK in `pours` (the meal's drink-like rows) is a bigger pour within
+ * {@link ADD_ON_MINUTES} minutes. Millilitres and grams compare one to one
+ * (round 4, L5): milk logged as 60 g beside a 240 ml latte is still the
+ * smaller pour, and that is what a gram of milk weighs near enough.
+ */
+export function isBiggestPour(
+  pour: Pick<LoggedFood, 'id' | 'amount' | 'created_at'>,
+  pours: readonly Pick<LoggedFood, 'id' | 'amount' | 'created_at'>[]
+): boolean {
+  const minutes = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 60000;
+  return !pours.some(
+    (other) =>
+      other.id !== pour.id &&
+      (other.amount ?? 0) > (pour.amount ?? 0) &&
+      minutes(other.created_at, pour.created_at) <= ADD_ON_MINUTES
+  );
+}
+
 /** One chip: what to add, as it was last added. */
 export type UsualAddOn = {
   key: string;
@@ -313,7 +384,8 @@ export type UsualAddOn = {
 
 /**
  * Rank a drink's add-ons. `companions` holds, for each earlier log of the drink
- * (`occurrence`), the items logged in its meal within {@link ADD_ON_MINUTES}.
+ * (`occurrence`), the items logged in its meal within {@link ADD_ON_MINUTES}, keyed
+ * by {@link addOnKey}; `drinkKey` and `present` are in that key too.
  * Counted once per occurrence; kept when it went with the drink at least
  * {@link ADD_ON_MIN_TIMES} times; never the drink itself, never something the
  * meal already holds (`present`); most frequent first, ties to the more
@@ -327,7 +399,9 @@ export function rankAddOns(
   const groups = new Map<string, { occurrences: Set<string>; latest: LoggedFood }>();
   for (const { occurrence, item } of companions) {
     if (!isFood(item)) continue;
-    const key = foodKey(item);
+    // Grouped by the chip key (round 4, L5), so "Oat milk" and "Oat milk
+    // (60 ml)" are one add-on counted twice, not two counted once each.
+    const key = addOnKey(item);
     if (key === drinkKey || present.has(key)) continue;
     const group = groups.get(key);
     if (!group) {

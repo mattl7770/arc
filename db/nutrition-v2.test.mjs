@@ -4835,13 +4835,16 @@ console.log('59. combine: composites stay whole, a stale Undo is refused, refusa
   const kcal = getMeal(db, pizza).kcal + 207;
   const combined = combineMeals(db, [dessert, pizza]);
   const tree = assembleMealItems(listMealItems(db, pizza));
-  combined.name === 'Dinner' &&
+  // Round 4, L6: an untyped name follows what the meal now holds.
+  combined.name === getMeal(db, pizza).name &&
+  combined.name !== 'Dinner' &&
+  getMeal(db, pizza).name_typed === 0 &&
   tree.length === 3 &&
   tree[0].kind === 'composite' &&
   tree[0].components.length === 3 &&
   near(getMeal(db, pizza).kcal, kcal)
     ? ok(
-        'a pizza combined keeps its header over its three parts; an untyped name is the earliest’s'
+        'a pizza combined keeps its header over its three parts; an untyped name follows its items (L6)'
       )
     : bad('composite combine', JSON.stringify(tree.map((n) => n.kind)));
   raw.prepare('PRAGMA foreign_key_check').all().length === 0
@@ -7723,6 +7726,104 @@ console.log('90. a meal Add food creates is named after the food');
 // answered by any chip it offers. The prompt forbids it; the parser refuses
 // one that slips past (isCompoundAsk), and the next question takes its slot.
 // ===========================================================================
+console.log('78b. round 4 L8 — three photo runs on Generous: the median, its run, a question when they disagree');
+{
+  const est = await import('../src/lib/nutrition/estimate.ts');
+  const policy = await import('../src/lib/ai/usage-policy.ts');
+  est.photoEstimateRuns(policy.GENEROUS_USAGE_POLICY) === 3 &&
+  est.photoEstimateRuns(policy.STANDARD_USAGE_POLICY) === 1 &&
+  est.photoEstimateRuns(policy.LEAN_USAGE_POLICY) === 1
+    ? ok('three runs on Generous only; Standard and Lean (and a day over budget, which runs Lean) one')
+    : bad('runs per level');
+  const run = (title, kcals, extra = {}) =>
+    parseMealEstimate(
+      JSON.stringify({
+        title,
+        items: kcals.map((kcal, i) => ({
+          name: `Item ${i}`, amount: 100, unit: 'g', kcal, protein_g: 10, carbs_g: 10, fat_g: 5,
+          fiber_g: null, confidence: 'medium',
+        })),
+        notes: null,
+        questions: [],
+        ...extra,
+      })
+    );
+  const close = est.combineEstimateRuns([run('A', [300, 300]), run('B', [320, 300]), run('C', [310, 290])]);
+  close.title === 'A' && close.questions.length === 0
+    ? ok('runs within 20%: the run nearest the median gives the items; no question')
+    : bad('close runs', JSON.stringify([close.title, close.questions]));
+  const wide = est.combineEstimateRuns([run('Low', [400]), run('Mid', [600]), run('High', [800])]);
+  const q = wide.questions[0];
+  wide.title === 'Mid' &&
+  est.estimateTotalKcal(wide) === 600 &&
+  q?.id === 'runs-spread' &&
+  q.ask === 'The estimates ranged from 400 to 800 kcal. How big was it?' &&
+  q.options.map((o) => o.label).join('|') === 'About 600 kcal|About 400 kcal|About 800 kcal' &&
+  q.options[0].effect.kind === 'scale_all' &&
+  q.options[0].effect.factor === 1 &&
+  near(q.options[2].effect.factor, 800 / 600) &&
+  !/—/.test(q.ask)
+    ? ok('runs 400/600/800: the median run, and a question with the median first')
+    : bad('wide runs', JSON.stringify(wide.questions));
+  // A composite's parts count toward its run's total.
+  const dish = parseMealEstimate(
+    JSON.stringify({
+      title: 'Pizza',
+      items: [{ name: 'Pizza', confidence: 'medium', components: [
+        { name: 'Crust', amount: 200, unit: 'g', kcal: 500, protein_g: 10, carbs_g: 90, fat_g: 5 },
+        { name: 'Cheese', amount: 80, unit: 'g', kcal: 300, protein_g: 20, carbs_g: 2, fat_g: 24 },
+      ] }],
+      notes: null,
+    })
+  );
+  est.estimateTotalKcal(dish) === 800
+    ? ok('a dish’s total is its parts’ sum')
+    : bad('dish total', String(est.estimateTotalKcal(dish)));
+  // The answer scales every row, each by key — two rows of one name included.
+  const { db } = freshDb();
+  const twin = run('Twin', [200, 200]);
+  twin.items[1].name = 'Item 0';
+  const scaled = applyAnswer(rowsFromEstimate(db, twin), { kind: 'scale_all', factor: 1.5 });
+  near(reviewKcal(scaled), 600) && near(reviewKcal(applyAnswer(rowsFromEstimate(db, dish), { kind: 'scale_all', factor: 0.5 })), 400)
+    ? ok('“About N kcal” scales every row, a dish’s parts with it, two rows of one name both')
+    : bad('scale_all', String(reviewKcal(scaled)));
+  // A run that fails is dropped; all failing rethrows the first failure as it was.
+  const offline = new Error('offline');
+  est.settleEstimateRuns([
+    { status: 'rejected', reason: offline },
+    { status: 'fulfilled', value: run('Two', [500]) },
+    { status: 'fulfilled', value: run('Three', [520]) },
+  ]).title === 'Two'
+    ? ok('one run failed: the other two are used')
+    : bad('partial failure');
+  let thrown = null;
+  try {
+    est.settleEstimateRuns([
+      { status: 'rejected', reason: offline },
+      { status: 'rejected', reason: new Error('second') },
+    ]);
+  } catch (e) {
+    thrown = e;
+  }
+  thrown === offline
+    ? ok('every run failed: the first failure is thrown as it was, so offline still queues')
+    : bad('all failed', String(thrown));
+  // The run's own questions follow the spread question, three at most.
+  const asked = est.combineEstimateRuns([
+    run('L', [100]),
+    { ...run('M', [200]), questions: [1, 2, 3].map((n) => ({ id: `q${n}`, ask: `Q${n}?`, options: [], allowOther: false })) },
+    run('H', [300]),
+  ]);
+  asked.questions.map((x) => x.id).join() === 'runs-spread,q1,q2'
+    ? ok('…its own questions after it, three in all')
+    : bad('question cap', asked.questions.map((x) => x.id).join());
+  const source = src2('src/lib/nutrition/estimate.ts');
+  /input\.kind === 'photo' \? photoEstimateRuns\(activeUsagePolicy\(\)\) : 1/.test(source) &&
+  /Promise\.allSettled\(Array\.from\(\{ length: runs \}, once\)\)/.test(source)
+    ? ok('estimateMeal: photos only, the live level, the runs in parallel, each its own billed call (pin)')
+    : bad('estimateMeal wiring');
+}
+
 console.log('78. one decision per question — the prompt forbids a compound, the parser refuses one');
 {
   const { isCompoundAsk } = estimateModule;
@@ -7928,11 +8029,14 @@ function mealTables(db) {
   });
 }
 
+// Round 4, L6: the meal joined here is one he NAMED ("Lunch" typed), so the
+// join keeps it; a name the app made up is renamed by the join (§94b).
 const plainLunch = (db, time, name = 'Lunch', date = TODAY) =>
   logMealWithItems(db, {
     date,
     time,
     name,
+    name_typed: true,
     items: [{ name: 'Chicken breast', amount: 150, kcal: 248, protein_g: 46, carbs_g: 0, fat_g: 5 }],
   }).mealId;
 const yogurt = (db, time, date = TODAY) =>
@@ -8141,6 +8245,205 @@ console.log('94. the join is the round-8 combine, said, and its Undo is exact');
   sheet.includes('joinNearbyMealWithUndo(getDb(), id)')
     ? ok('the estimate joins after its photo is attached; the manual entry joins by its typed time')
     : bad('estimate/sheet wiring');
+}
+
+console.log('94b. round 4 L6 — a meal is renamed when its contents change, never a name he typed');
+{
+  const { mealNameFromItems, LIST_MAX } = await import('../src/lib/nutrition/meal-name.ts');
+  const it = (name, kcal = null) => ({ name, kcal });
+  mealNameFromItems([]) === null &&
+  mealNameFromItems([it('Burger', 600)]) === 'Burger' &&
+  mealNameFromItems([it('Fries', 400), it('Burger', 600)]) === 'Burger & fries' &&
+  mealNameFromItems([it('Burger', 600), it('Fries', 400), it('Shake', 500)]) ===
+    'Burger, shake & fries' &&
+  mealNameFromItems([it('Protein bar', 200), it('Banana', 100), it('Americano', 10), it('Water')]) ===
+    'Protein bar + 3 more' &&
+  mealNameFromItems([it('Protein bar', 200), it('Banana with peanut butter', 300), it('Americano', 10)]) ===
+    'Banana with peanut butter + 2 more'
+    ? ok('the rule: one name, "A & b", "A, b & c" when it fits, else "A + N more"; biggest first')
+    : bad('rule', [mealNameFromItems([it('Burger', 600), it('Fries', 400), it('Shake', 500)])].join());
+  mealNameFromItems([it('Chicken', 300), it('Greek yogurt', 100)]) === 'Chicken & Greek yogurt' &&
+  mealNameFromItems([it('BBQ wings', 500), it('Slaw', 100)]) === 'BBQ wings & slaw' &&
+  mealNameFromItems([it('Dinner (as logged)', 800), it('Egg', 70)]) === 'Dinner & egg' &&
+  mealNameFromItems([it('Milk', 30), it('milk', 30)]) === 'Milk' &&
+  mealNameFromItems([it('Tea'), it('Cake', 300)]) === 'Cake & tea' &&
+  LIST_MAX === 32
+    ? ok('…a proper or capitalised lead stays, a stand-in reads as its meal, a repeat counts once, unpriced last')
+    : bad('rule details');
+  mealNameFromItems([it('Burger', 600), it('Fries', 400), it('Shake', 500)]) ===
+  mealNameFromItems([it('Burger', 600), it('Fries', 400), it('Shake', 500)])
+    ? ok('…deterministic')
+    : bad('not deterministic');
+
+  // refreshMealName over a real database.
+  const { db } = freshDb();
+  const made = logMealWithItems(db, {
+    date: TODAY,
+    time: '12:00',
+    name: 'Lunch',
+    items: [{ name: 'Burger', amount: 250, kcal: 600 }],
+  }).mealId;
+  addMealItem(db, made, { name: 'Fries', amount: 120, kcal: 400 });
+  nutritionRepo.refreshMealName(db, made) === 'Burger & fries' &&
+  getMeal(db, made).name === 'Burger & fries' &&
+  getMeal(db, made).name_typed === 0
+    ? ok('an add renames a meal the app named, by the rule')
+    : bad('refresh', getMeal(db, made).name);
+  nutritionRepo.refreshMealName(db, made, '  Burger and fries meal ') === 'Burger and fries meal'
+    ? ok('…by the model’s title when a call was running for the change')
+    : bad('model title');
+  updateMealName(db, made, 'Cheat day');
+  addMealItem(db, made, { name: 'Shake', amount: 300, kcal: 500 });
+  nutritionRepo.refreshMealName(db, made) === null &&
+  nutritionRepo.refreshMealName(db, made, 'Burger meal') === null &&
+  getMeal(db, made).name === 'Cheat day' &&
+  getMeal(db, made).name_typed === 1
+    ? ok('a name he typed (the rename) is never touched, by the rule or by a model title')
+    : bad('typed touched', getMeal(db, made).name);
+  const typed = logMeal(db, { date: TODAY, time: '19:00', name: 'Mum’s lasagna', kcal: 700 });
+  const coach = logMeal(db, { date: TODAY, time: '19:30', name: 'Ice cream', kcal: 300, name_typed: false });
+  getMeal(db, typed).name_typed === 1 && getMeal(db, coach).name_typed === 0
+    ? ok('the manual form’s name is typed; the Coach’s log_meal name is not')
+    : bad('logMeal flags');
+  const fromTemplate = logMealFromTemplate(
+    db,
+    createTemplate(db, { name: 'Protein oats', items: [{ name: 'Oats', amount: 60, kcal: 230 }] }),
+    TODAY,
+    '07:00'
+  );
+  getMeal(db, fromTemplate).name_typed === 1 &&
+  getMeal(db, relogMeal(db, made, TODAY, '20:00')).name_typed === 1
+    ? ok('a saved meal’s name is his; Log again carries the flag')
+    : bad('template/relog flags');
+  src2('src/lib/ai/tools/write-tools.ts').includes('name_typed: false') &&
+  src2('src/lib/db/repositories/recipes.ts').includes('name_typed: true')
+    ? ok('…the Coach writes false, a recipe writes true (source pins)')
+    : bad('flag pins');
+
+  // The join renames a meal the app named, and its Undo puts the name back.
+  const { db: j } = freshDb();
+  const est = logMealWithItems(j, {
+    date: TODAY,
+    time: '12:20',
+    name: 'Chicken salad',
+    items: [{ name: 'Chicken salad', amount: 300, kcal: 450 }],
+  }).mealId;
+  const food = yogurt(j, '12:40');
+  const snap = mealTables(j);
+  const joined = undoOffers.joinNearbyMealWithUndo(j, food);
+  joined?.keptId === est &&
+  joined.name === 'Chicken salad & Greek yogurt' &&
+  getMeal(j, est).name === 'Chicken salad & Greek yogurt' &&
+  currentUndo()?.said === 'Added to Chicken salad & Greek yogurt'
+    ? ok('a food joining an estimate renames it by what it holds: “Added to Chicken salad & Greek yogurt”')
+    : bad('join rename', JSON.stringify(joined && joined.name));
+  runUndo() && mealTables(j) === snap
+    ? ok('…and Undo restores the old name and row exactly')
+    : bad('join undo');
+
+  // The Eat tab's combine: a typed name is his; no name → the rule.
+  const { db: c } = freshDb();
+  const a = logMealWithItems(c, { date: TODAY, time: '08:00', name: 'Snack', items: [{ name: 'Toast', amount: 40, kcal: 100 }] }).mealId;
+  const b = logMealWithItems(c, { date: TODAY, time: '08:10', name: 'Snack', items: [{ name: 'Eggs', amount: 100, kcal: 150 }] }).mealId;
+  const byRule = combineMeals(c, [a, b]);
+  byRule.name === 'Eggs & toast' && getMeal(c, a).name_typed === 0
+    ? ok('a combine with no name typed takes the rule’s')
+    : bad('combine rule', byRule.name);
+  uncombineMeals(c, byRule);
+  const named = combineMeals(c, [a, b], { name: 'Breakfast' });
+  named.name === 'Breakfast' && getMeal(c, a).name_typed === 1
+    ? ok('…a name typed for it is his from then on')
+    : bad('combine typed');
+  uncombineMeals(c, named);
+  getMeal(c, a).name === 'Snack' && getMeal(c, a).name_typed === 0
+    ? ok('…and the split puts back the name and the flag as they were')
+    : bad('uncombine flag', JSON.stringify(getMeal(c, a)));
+
+  // The add-on chip renames too (meal-detail's add).
+  const scan = src2('app/barcode-scan.tsx');
+  const search = src2('app/food-search.tsx');
+  scan.includes('refreshMealName(db, targetMealId)') &&
+  search.includes('refreshMealName(db, targetMealId)') &&
+  src2('src/lib/db/repositories/food-history.ts').includes('refreshMealName(db, mealId)')
+    ? ok('Add food, the scanner and the add-on chip rename after an add into an existing meal (pins)')
+    : bad('rename wiring');
+}
+
+console.log('94c. round 4 L3 — Photo · Describe reassess the whole meal, and say what changed');
+{
+  const est = await import('../src/lib/nutrition/estimate.ts');
+  const changes = await import('../src/lib/nutrition/meal-changes.ts');
+  const photoStore = await import('../src/lib/media/meal-photo-store.ts');
+  const subject = { name: 'Lunch', items: [{ name: 'Burger', amount: 250, unit: 'g', kcal: 600,
+    protein_g: 30, carbs_g: 40, fat_g: 30, fiber_g: null, micros: null, pieces: null, components: null }] };
+  const plain = est.buildMealRevisionRequest(subject, 'it had cheese');
+  const withPhotos = est.buildMealRevisionRequest(subject, 'x', est.NO_ESTIMATOR_OPTIONS, ['AAA', 'BBB']);
+  plain.messages[0].content.length === 1 &&
+  plain.messages[0].content[0].type === 'text' &&
+  withPhotos.messages[0].content.map((b) => b.type).join() === 'image,image,text' &&
+  withPhotos.messages[0].content[1].source.data === 'BBB' &&
+  withPhotos.system === est.MEAL_REVISION_SYSTEM_PROMPT
+    ? ok('a correction is unchanged; a reassessment sends the photos first, the prompt untouched')
+    : bad('revision images');
+  const words = est.reassessInstruction({ description: 'a side of fries', photos: 2, newPhoto: true });
+  const noPhoto = est.reassessInstruction({ description: 'a Coke', photos: 0, newPhoto: false });
+  words.includes('2 photos of this meal are attached; the last one is new') &&
+  words.includes("Also eaten, in the user's words: a side of fries") &&
+  words.includes('Reassess the WHOLE meal') &&
+  !noPhoto.includes('attached') &&
+  noPhoto.includes('a Coke')
+    ? ok('the instruction names the photos, the new one, his words, and asks for the whole meal')
+    : bad('reassessInstruction', words);
+  est.REASSESS_MAX_PHOTOS === 4 &&
+  /\.\.\.input\.photos\.slice\(-\(REASSESS_MAX_PHOTOS - \(input\.newPhoto \? 1 : 0\)\)\)/.test(
+    src2('src/lib/nutrition/estimate.ts')
+  )
+    ? ok('…at most four photos, the newest kept, the new one last (pin)')
+    : bad('photo cap');
+
+  // The stored photos, oldest first, a missing file skipped.
+  const { db } = freshDb();
+  const meal = logMealWithItems(db, { date: TODAY, time: '12:00', name: 'Lunch', items: [{ name: 'Burger', kcal: 600 }] }).mealId;
+  nutritionRepo.insertMealPhoto(db, { meal_id: meal, file_name: 'a.jpg', source: 'camera' });
+  nutritionRepo.insertMealPhoto(db, { meal_id: meal, file_name: 'gone.jpg', source: 'camera' });
+  nutritionRepo.insertMealPhoto(db, { meal_id: meal, file_name: 'b.jpg', source: 'library' });
+  const files = { 'a.jpg': 'A64', 'b.jpg': 'B64' };
+  const store = { readBase64: (n) => files[n] ?? null, write: () => true, remove: () => true, exists: (n) => n in files, uri: (n) => n };
+  JSON.stringify(photoStore.mealPhotosBase64(db, meal, store)) === '["A64","B64"]' &&
+  photoStore.mealPhotosBase64(db, meal, null).length === 0
+    ? ok('the meal’s photos are read oldest first; a missing file is skipped; no store is none')
+    : bad('mealPhotosBase64', JSON.stringify(photoStore.mealPhotosBase64(db, meal, store)));
+
+  // What changed.
+  const lines = changes
+    .mealChanges(
+      [{ name: 'Burger', kcal: 600 }, { name: 'Bun', kcal: 150 }, { name: 'Pickles', kcal: 5 }],
+      [{ name: 'burger', kcal: 650 }, { name: 'Pickles', kcal: 7 }, { name: 'Fries', kcal: 380 }]
+    )
+    .map(changes.changeLine);
+  JSON.stringify(lines) ===
+  JSON.stringify(['burger: 600 → 650 kcal', 'Added Fries, 380 kcal', 'Removed Bun, 150 kcal'])
+    ? ok('added, removed and changed, by name; a 2 kcal drift is not a change')
+    : bad('mealChanges', JSON.stringify(lines));
+  changes.mealChanges([{ name: 'Rice', kcal: 200 }, { name: 'Rice', kcal: 200 }], [{ name: 'Rice', kcal: 200 }])
+    .map(changes.changeLine).join() === 'Removed Rice, 200 kcal'
+    ? ok('two rows of one name are matched one to one')
+    : bad('duplicate names');
+
+  // The screens: four doors on the meal, the reassess path's save.
+  const detail = src2('app/meal-detail.tsx');
+  const revise = src2('app/meal-revise.tsx');
+  /label: 'Photo'[\s\S]*label: 'Describe'[\s\S]*label: 'Scan'[\s\S]*label: 'Search'/.test(detail) &&
+  detail.includes("pathname: '/meal-revise', params: { id: meal.id, mode: door.mode }") &&
+  detail.includes("pathname: '/barcode-scan', params: { mealId: meal.id }")
+    ? ok('the meal screen has Photo · Describe · Scan · Search (pin)')
+    : bad('doors');
+  revise.includes('photos: mealPhotosBase64(getDb(), mealId)') &&
+  revise.includes('if (photo) attachMealPhoto(getDb(), mealId, photo);') &&
+  revise.includes("refreshMealName(getDb(), mealId, phase.kind === 'review' ? phase.title : null)") &&
+  revise.indexOf('replaceMealItems(getDb(), mealId, items)') < revise.indexOf('refreshMealName(getDb(), mealId')
+    ? ok('reassess sends every photo; Save replaces items, keeps the new photo, renames by the model’s title (pin)')
+    : bad('revise wiring');
 }
 
 console.log('95. a repeat is offered as a food on the third identical log — once');
@@ -8563,6 +8866,188 @@ console.log('97. saved meals and past meals in search; a drink’s usual add-ons
   Object.keys(history.mealAddOns(a, first)).length === 1
     ? ok('only a drink (ml) has add-ons; mealAddOns keys the drinks that have any')
     : bad('not a drink');
+}
+
+console.log('97b. round 4 L5 — add-on chips across ml/g, name variants, and a dish’s parts');
+{
+  const k = repeats.addOnNameKey;
+  k('Flat white') === 'flat white' &&
+  k('Flat white, large') === 'flat white' &&
+  k('Iced flat white (16 oz)') === 'flat white' &&
+  k('Oat milk') === 'oat milk' &&
+  k('Oat milk (60 ml)') === 'oat milk' &&
+  k('oat  milks') === 'oat milk' &&
+  k('Coffee with milk') === 'coffee' &&
+  k('A cup of coffee') === 'coffee' &&
+  k('Large') === 'large' &&
+  k('Glass') === 'glass' &&
+  k('Berries') === 'berry'
+    ? ok('the chip key drops brackets, "with …", size and serving words, numbers and plurals')
+    : bad('addOnNameKey', [k('Flat white, large'), k('Iced flat white (16 oz)'), k('Coffee with milk'), k('Large'), k('Berries')].join(' | '));
+  k('Oat latte') !== k('Latte') && k('Almond milk') !== k('Oat milk')
+    ? ok('…and never merges two different foods: a word that names the food stays')
+    : bad('over-merge');
+  repeats.isBiggestPour({ id: 'm', amount: 60, created_at: '2026-10-01T08:00:00Z' }, [
+    { id: 'm', amount: 60, created_at: '2026-10-01T08:00:00Z' },
+    { id: 'l', amount: 240, created_at: '2026-10-01T08:05:00Z' },
+  ]) === false &&
+  repeats.isBiggestPour({ id: 'l', amount: 240, created_at: '2026-10-01T08:05:00Z' }, [
+    { id: 'm', amount: 60, created_at: '2026-10-01T08:00:00Z' },
+    { id: 'l', amount: 240, created_at: '2026-10-01T08:05:00Z' },
+  ]) === true
+    ? ok('the bigger pour is the drink (pure)')
+    : bad('isBiggestPour');
+
+  // Name variants and units: "Flat white" 240 ml, "Flat white, large" 350 g,
+  // "Iced flat white" — each with milk, logged under three spellings.
+  const { db: v } = freshDb();
+  const log = (date, drink, extras) =>
+    logMealWithItems(v, { date, time: '08:00', name: 'Coffee', items: [drink, ...extras] }).mealId;
+  log(shiftISODate(TODAY, -3), { name: 'Flat white, large', amount: 350, unit: 'g', kcal: 160 }, [
+    { name: 'Oat milk (60 ml)', amount: 60, unit: 'g', kcal: 36 },
+  ]);
+  log(shiftISODate(TODAY, -2), { name: 'Iced flat white', amount: 240, unit: 'ml', kcal: 120 }, [
+    { name: 'Oat milk', amount: 60, unit: 'ml', kcal: 36 },
+  ]);
+  const today = log(TODAY, { name: 'Flat white', amount: 240, unit: 'ml', kcal: 120 }, []);
+  const drink = listMealItems(v, today)[0];
+  const offered = history.usualAddOnsFor(v, drink.id);
+  offered.length === 1 && offered[0].times === 2 && offered[0].key === 'addon:oat milk'
+    ? ok('three spellings of a flat white, in ml and g, teach one "Oat milk" chip, counted twice')
+    : bad('variants', JSON.stringify(offered.map((o) => [o.name, o.times])));
+  Object.keys(history.mealAddOns(v, today)).join() === drink.id
+    ? ok('…and the meal screen draws it under the drink')
+    : bad('mealAddOns variants', JSON.stringify(history.mealAddOns(v, today)));
+
+  // A drink logged in GRAMS today still draws chips when it was ml before.
+  const gramsToday = log(TODAY, { name: 'Flat white', amount: 240, unit: 'g', kcal: 120 }, []);
+  history.usualAddOnsFor(v, listMealItems(v, gramsToday)[0].id).map((o) => o.key).join() ===
+  'addon:oat milk'
+    ? ok('a drink weighed in grams today is still a drink: its earlier logs were ml')
+    : bad('grams today');
+
+  // Milk logged in grams beside a latte in ml is the smaller pour: no chips of its own.
+  const { db: w } = freshDb();
+  for (const d of [-3, -2]) {
+    logMealWithItems(w, {
+      date: shiftISODate(TODAY, d),
+      time: '08:00',
+      name: 'Coffee',
+      items: [
+        { name: 'Long black', amount: 200, unit: 'ml', kcal: 5 },
+        { name: 'Milk', amount: 50, unit: 'ml', kcal: 30 },
+        { name: 'Sugar', amount: 4, kcal: 16 },
+      ],
+    });
+  }
+  const mixed = logMealWithItems(w, {
+    date: TODAY,
+    time: '08:00',
+    name: 'Coffee',
+    items: [
+      { name: 'Long black', amount: 200, unit: 'ml', kcal: 5 },
+      { name: 'Milk', amount: 50, unit: 'g', kcal: 30 },
+    ],
+  }).mealId;
+  const keyed = history.mealAddOns(w, mixed);
+  const lb = listMealItems(w, mixed).find((i) => i.name === 'Long black');
+  Object.keys(keyed).join() === lb.id && keyed[lb.id].map((o) => o.name).join() === 'Sugar'
+    ? ok('ml and g compare one to one: 50 g of milk beside 200 ml of coffee draws nothing of its own')
+    : bad('mixed units', JSON.stringify(keyed));
+
+  // Milk inside a dish: "Coffee" priced as coffee + milk teaches "+ Milk" to a plain coffee.
+  const { db: c } = freshDb();
+  for (const d of [-3, -2]) {
+    logMealWithItems(c, {
+      date: shiftISODate(TODAY, d),
+      time: '08:00',
+      name: 'Coffee',
+      items: [
+        {
+          name: 'Coffee with milk',
+          components: [
+            { name: 'Coffee', amount: 220, unit: 'ml', kcal: 5 },
+            { name: 'Milk', amount: 40, unit: 'ml', kcal: 25 },
+          ],
+        },
+      ],
+    });
+  }
+  const plain = logMealWithItems(c, {
+    date: TODAY,
+    time: '08:00',
+    name: 'Coffee',
+    items: [{ name: 'Coffee', amount: 220, unit: 'ml', kcal: 5 }],
+  }).mealId;
+  const fromDish = history.usualAddOnsFor(c, listMealItems(c, plain)[0].id);
+  fromDish.map((o) => `${o.name} ${o.latest.amount}${o.latest.unit}`).join() === 'Milk 40ml'
+    ? ok('milk that came inside a dish counts: "+ Milk 40 ml" under a plain coffee')
+    : bad('composite milk', JSON.stringify(fromDish.map((o) => o.name)));
+  history.addUsualAddOn(c, plain, fromDish[0]);
+  const addedMilk = listMealItems(c, plain).find((i) => i.name === 'Milk');
+  addedMilk?.amount === 40 && addedMilk.parent_item_id === null
+    ? ok('…one tap logs the part as its own row in the meal')
+    : bad('composite add', JSON.stringify(addedMilk));
+
+  // A latte priced as espresso + milk: the milk is its biggest part, so it is
+  // never offered to the next latte; the espresso (an extra shot) is.
+  const { db: l } = freshDb();
+  for (const d of [-3, -2]) {
+    logMealWithItems(l, {
+      date: shiftISODate(TODAY, d),
+      time: '08:00',
+      name: 'Latte',
+      items: [
+        {
+          name: 'Latte',
+          components: [
+            { name: 'Espresso', amount: 60, unit: 'ml', kcal: 5 },
+            { name: 'Milk', amount: 240, unit: 'ml', kcal: 150 },
+          ],
+        },
+      ],
+    });
+  }
+  const latte = logMealWithItems(l, {
+    date: TODAY,
+    time: '08:00',
+    name: 'Latte',
+    items: [{ name: 'Latte', amount: 300, unit: 'ml', kcal: 155 }],
+  }).mealId;
+  history.usualAddOnsFor(l, listMealItems(l, latte)[0].id).map((o) => o.name).join() === 'Espresso'
+    ? ok('a dish’s biggest part is the drink itself: a latte’s milk is never its add-on')
+    : bad('latte milk', JSON.stringify(history.usualAddOnsFor(l, listMealItems(l, latte)[0].id).map((o) => o.name)));
+  // A meal already holding the milk as a part draws no milk chip.
+  const { db: p } = freshDb();
+  for (const d of [-3, -2]) {
+    logMealWithItems(p, {
+      date: shiftISODate(TODAY, d),
+      time: '08:00',
+      name: 'Coffee',
+      items: [
+        { name: 'Coffee', amount: 220, unit: 'ml', kcal: 5 },
+        { name: 'Milk', amount: 40, unit: 'ml', kcal: 25 },
+      ],
+    });
+  }
+  const holding = logMealWithItems(p, {
+    date: TODAY,
+    time: '08:00',
+    name: 'Coffee',
+    items: [
+      {
+        name: 'Coffee',
+        components: [
+          { name: 'Coffee', amount: 220, unit: 'ml', kcal: 5 },
+          { name: 'Milk', amount: 40, unit: 'ml', kcal: 25 },
+        ],
+      },
+    ],
+  }).mealId;
+  history.usualAddOnsFor(p, listMealItems(p, holding).find((i) => i.parent_item_id === null).id)
+    .length === 0
+    ? ok('milk already inside today’s dish is present: no chip for it')
+    : bad('present part');
 }
 
 // ===========================================================================

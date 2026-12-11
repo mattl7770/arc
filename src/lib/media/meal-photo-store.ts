@@ -141,6 +141,27 @@ export function attachMealPhoto(
   }
 }
 
+/**
+ * A meal's stored photos as base64 JPEGs, oldest first — what a whole-meal
+ * reassessment sends (round 4, L3). A file that is gone or unreadable is
+ * skipped; no store (web, node) is no photos.
+ */
+export function mealPhotosBase64(
+  db: Database,
+  mealId: string,
+  store: PhotoFileStore | null = nativePhotoStore()
+): string[] {
+  if (!store) return [];
+  // listMealPhotos is newest first (created_at, then rowid): reversed, oldest first.
+  return listMealPhotos(db, mealId)
+    .slice()
+    .reverse()
+    .flatMap((row) => {
+      const data = store.readBase64(row.file_name);
+      return data ? [data] : [];
+    });
+}
+
 /** What the meal screen needs to draw a photo. */
 export type MealPhotoView = {
   /** The `meal_photos` row id — a stable key when a meal draws several. */

@@ -1609,9 +1609,7 @@ console.log('15. 0066 adds food_log_ratings beside meals logged before it');
 // 16. 0072 — `meals.estimate_check` (round 4, L7). A nullable column on a
 //     populated table: every existing meal reads NULL (no check mark), JSON is
 //     guarded, and the rest of the row is untouched.
-// ===========================================================================
-console.log('16. 0072 gives a meal its estimate check without touching an existing one');
-{
+// ===================================================================={
   const db = new DatabaseSync(':memory:');
   stageAt(db, 67) === 67 ? ok('staged at 67') : bad('stage at 67');
   db.exec(
@@ -1636,6 +1634,36 @@ console.log('16. 0072 gives a meal its estimate check without touching an existi
   db.prepare('SELECT estimate_check FROM meals').get().estimate_check.includes('"seen":false')
     ? ok('a check is stored as JSON')
     : bad('check not stored');
+  db.close();
+}
+
+// ===========================================================================
+// 17. 0073 — meals.name_typed (round 4, L6). Existing meals take 0 (the app
+//     made the name up, as far as anything recorded says); the column refuses
+//     anything but 0 or 1, and nothing else on the row moves.
+// ===========================================================================
+console.log('17. 0073 adds meals.name_typed, 0 on every existing meal');
+{
+  const db = new DatabaseSync(':memory:');
+  stageAt(db, 67) === 67 ? ok('staged at 67') : bad('stage at 67');
+  db.exec(
+    "INSERT INTO meals (id, date, name, kcal, source) VALUES ('m-1', '2026-10-20', 'Lunch', 520, 'manual')"
+  );
+  const before = db.prepare('SELECT * FROM meals').get();
+  const result = migrate(executor(db), MIGRATIONS);
+  const after = db.prepare('SELECT * FROM meals').get();
+  result.applied.includes('0073_meal_name_typed') &&
+  after.name_typed === 0 &&
+  Object.keys(before).every((key) => before[key] === after[key])
+    ? ok('0073 applied: an existing meal reads name_typed 0, every other column as it was')
+    : bad('0073', JSON.stringify(after));
+  let refused = false;
+  try {
+    db.exec("UPDATE meals SET name_typed = 2 WHERE id = 'm-1'");
+  } catch {
+    refused = true;
+  }
+  refused ? ok('name_typed refuses anything but 0 or 1') : bad('name_typed took 2');
   db.close();
 }
 

@@ -14,13 +14,15 @@ import type { Database } from '../database';
 import { shiftISODate, todayISODate } from '../date';
 import { createFood, escapeLike, normalizeFoodName } from './foods';
 import { templateItemsToLog } from './meal-templates';
-import { addMealItem, copyMealItems } from './nutrition';
+import { addMealItem, copyMealItems, refreshMealName } from './nutrition';
 import { recordRepeatOffer, repeatOffersMade } from './user';
 import {
   ADD_ON_MINUTES,
   addOnItem,
+  addOnKey,
+  addOnNameKey,
   foodFromRepeat,
-  foodKey,
+  isBiggestPour,
   type LoggedFood,
   pickRepeatFood,
   rankAddOns,
@@ -40,7 +42,12 @@ import type { MealItemWithServing, NewMealItem } from '@/lib/nutrition/types';
  * part shares one (invariant 5) — otherwise no amount, and grams, the schema's
  * own default.
  */
-function loggedFoods(db: Database, where: string, params: (string | number)[]): LoggedFood[] {
+function loggedFoods(
+  db: Database,
+  where: string,
+  params: (string | number)[],
+  topLevelOnly = true
+): LoggedFood[] {
   const part = (column: string) =>
     `CASE WHEN mi.is_composite = 0 THEN mi.${column}
           ELSE (SELECT sum(p.${column}) FROM meal_items p WHERE p.parent_item_id = mi.id) END`;
@@ -58,7 +65,7 @@ function loggedFoods(db: Database, where: string, params: (string | number)[]): 
             ${part('carbs_g')} AS carbs_g, ${part('fat_g')} AS fat_g,
             ${part('fiber_g')} AS fiber_g
      FROM meal_items mi JOIN meals m ON m.id = mi.meal_id
-     WHERE mi.parent_item_id IS NULL AND ${where}
+     WHERE ${topLevelOnly ? 'mi.parent_item_id IS NULL AND ' : ''}${where}
      ORDER BY mi.created_at DESC, mi.rowid DESC`,
     params
   );
@@ -232,95 +239,151 @@ export function mealHitItems(db: Database, hit: Pick<MealHit, 'kind' | 'id'>): N
 const ADD_ON_OCCURRENCES = 50;
 
 /**
- * The usual add-ons for the logged item `itemId`: empty unless it is a DRINK — a
- * top-level row measured in millilitres (0047), or a dish whose parts all are —
- * and empty on a cold start. Learned from the drink's earlier logs: what else
- * was logged in the same meal within {@link ADD_ON_MINUTES} minutes of it.
+ * The earlier logs of `drink` an add-on chip reads (round 4, L5): the same
+ * catalog food, or any top-level row whose {@link addOnKey} matches — so
+ * "Flat white" finds "Flat white, large" and "Iced flat white", in ml or in
+ * grams. Newest first, at most {@link ADD_ON_OCCURRENCES}.
+ *
+ * The LIKE is only a prefilter on the key's longest word (a name holding
+ * none of it cannot share the key); the key itself decides.
  */
-export function usualAddOnsFor(db: Database, itemId: string): UsualAddOn[] {
-  const drink = loggedFoods(db, 'mi.id = ?', [itemId])[0];
-  if (!drink || drink.unit !== 'ml') return [];
-  const key = foodKey(drink);
-  const earlier = (
+function earlierLogsOf(db: Database, drink: LoggedFood): LoggedFood[] {
+  const key = addOnKey(drink);
+  const longest = addOnNameKey(drink.name)
+    .split(' ')
+    .reduce((a, b) => (b.length > a.length ? b : a), '');
+  const byName = loggedFoods(db, `mi.name LIKE ? ESCAPE '\\' AND mi.id <> ?`, [
+    `%${escapeLike(longest)}%`,
+    drink.id,
+  ]).filter((item) => addOnKey(item) === key);
+  const byFood =
     drink.food_id !== null
       ? loggedFoods(db, 'mi.food_id = ? AND mi.id <> ?', [drink.food_id, drink.id])
-      : loggedFoods(db, `mi.food_id IS NULL AND mi.name LIKE ? ESCAPE '\\' AND mi.id <> ?`, [
-          escapeLike(drink.name.trim()),
-          drink.id,
-        ])
-  )
-    .filter((item) => foodKey(item) === key)
+      : [];
+  const seen = new Set<string>();
+  return [...byFood, ...byName]
+    .filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    })
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
     .slice(0, ADD_ON_OCCURRENCES);
-  if (earlier.length === 0) return [];
+}
 
+/**
+ * Whether `item` is a DRINK for the chips: measured in millilitres now, or in
+ * any of its earlier logs (round 4, L5: a latte the estimator once weighed in
+ * grams is still a latte), or a dish with a millilitre part (a latte that
+ * came back as espresso and milk).
+ */
+function isDrinkLike(db: Database, item: LoggedFood, earlier: readonly LoggedFood[]): boolean {
+  if (item.unit === 'ml' || earlier.some((log) => log.unit === 'ml')) return true;
+  if (item.is_composite !== 1) return false;
+  return (
+    (db.get<{ n: number }>(
+      "SELECT count(*) AS n FROM meal_items WHERE parent_item_id = ? AND unit = 'ml'",
+      [item.id]
+    )?.n ?? 0) > 0
+  );
+}
+
+/** Every chip key the meal already holds: its rows, and the parts of its dishes. */
+function presentKeys(db: Database, mealId: string): Set<string> {
+  return new Set(
+    db
+      .all<{ name: string }>('SELECT name FROM meal_items WHERE meal_id = ?', [mealId])
+      .map(addOnKey)
+  );
+}
+
+/**
+ * The usual add-ons for `drink` from its `earlier` logs: what else was logged
+ * in the same meal within {@link ADD_ON_MINUTES} minutes of it — a separate
+ * row, or (round 4, L5) a PART of that log itself when it was a dish, except
+ * its biggest part. "Coffee" priced as coffee and milk teaches "+ Milk"; a
+ * latte priced as espresso and milk does not teach "+ Milk" to the next latte,
+ * because the milk is most of a latte.
+ */
+function addOnsFrom(db: Database, drink: LoggedFood, earlier: LoggedFood[]): UsualAddOn[] {
+  if (earlier.length === 0) return [];
   const ids = earlier.map((item) => item.id);
+  const marks = ids.map(() => '?').join(', ');
   const companions = db.all<{ occurrence: string; companion: string }>(
     `SELECT o.id AS occurrence, a.id AS companion
        FROM meal_items o
        JOIN meal_items a ON a.meal_id = o.meal_id AND a.id <> o.id
         AND a.parent_item_id IS NULL AND a.is_composite = 0
         AND abs(julianday(a.created_at) - julianday(o.created_at)) * 1440 <= ?
-       WHERE o.id IN (${ids.map(() => '?').join(', ')})`,
-    [ADD_ON_MINUTES, ...ids]
+       WHERE o.id IN (${marks})
+     UNION ALL
+     SELECT p.parent_item_id AS occurrence, p.id AS companion
+       FROM meal_items p
+       WHERE p.parent_item_id IN (${marks})
+         AND p.id <> (SELECT b.id FROM meal_items b WHERE b.parent_item_id = p.parent_item_id
+                      ORDER BY coalesce(b.amount, 0) DESC, b.rowid LIMIT 1)`,
+    [ADD_ON_MINUTES, ...ids, ...ids]
   );
   if (companions.length === 0) return [];
   const companionIds = [...new Set(companions.map((row) => row.companion))];
   const byId = new Map(
-    loggedFoods(db, `mi.id IN (${companionIds.map(() => '?').join(', ')})`, companionIds).map(
-      (item) => [item.id, item]
-    )
-  );
-  const present = new Set(
-    db
-      .all<{ food_id: string | null; name: string }>(
-        'SELECT food_id, name FROM meal_items WHERE meal_id = ? AND parent_item_id IS NULL',
-        [drink.meal_id]
-      )
-      .map(foodKey)
+    loggedFoods(
+      db,
+      `mi.id IN (${companionIds.map(() => '?').join(', ')})`,
+      companionIds,
+      false
+    ).map((item) => [item.id, item])
   );
   return rankAddOns(
-    key,
+    addOnKey(drink),
     companions.flatMap((row) => {
       const item = byId.get(row.companion);
       return item ? [{ occurrence: row.occurrence, item }] : [];
     }),
-    present
+    presentKeys(db, drink.meal_id)
   );
+}
+
+/**
+ * The usual add-ons for the logged item `itemId`: empty unless it is a DRINK
+ * ({@link isDrinkLike}), and empty on a cold start. Learned from the drink's
+ * earlier logs ({@link earlierLogsOf}).
+ */
+export function usualAddOnsFor(db: Database, itemId: string): UsualAddOn[] {
+  const drink = loggedFoods(db, 'mi.id = ?', [itemId])[0];
+  if (!drink) return [];
+  const earlier = earlierLogsOf(db, drink);
+  if (!isDrinkLike(db, drink, earlier)) return [];
+  return addOnsFrom(db, drink, earlier);
 }
 
 /**
  * Every drink's add-ons in one meal, keyed by item id — what meal-detail draws.
  * Only drinks with at least one add-on appear.
  *
- * **The drink is the bigger pour.** Milk and syrup are measured in ml too, and
+ * **The drink is the bigger pour.** Milk and syrup are drinks too, and
  * co-occurrence is symmetric — the flat white went with the milk as often as
  * the milk with the flat white — so history alone cannot say which is the
- * drink. Volume can: an ml row with a LARGER ml row logged within
+ * drink. Volume can: a drink with a BIGGER drink logged within
  * {@link ADD_ON_MINUTES} minutes of it in the same meal is an add-on here, and
- * draws no chips of its own. And a chip is drawn once per meal, under the first
- * drink that offers it.
+ * draws no chips of its own ({@link isBiggestPour}; millilitres and grams
+ * compare one to one since round 4). And a chip is drawn once per meal, under
+ * the first drink that offers it.
  */
 export function mealAddOns(db: Database, mealId: string): Record<string, UsualAddOn[]> {
   const out: Record<string, UsualAddOn[]> = {};
   try {
     const pours = loggedFoods(db, 'mi.meal_id = ?', [mealId])
-      .filter((i) => i.unit === 'ml')
-      .reverse(); // logged order
-    const minutes = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 60000;
-    const drinks = pours.filter(
-      (pour) =>
-        !pours.some(
-          (other) =>
-            other.id !== pour.id &&
-            (other.amount ?? 0) > (pour.amount ?? 0) &&
-            minutes(other.created_at, pour.created_at) <= ADD_ON_MINUTES
-        )
-    );
+      .reverse() // logged order
+      .map((item) => ({ item, earlier: earlierLogsOf(db, item) }))
+      .filter(({ item, earlier }) => isDrinkLike(db, item, earlier));
+    const pourItems = pours.map((p) => p.item);
+    const drinks = pours.filter(({ item }) => isBiggestPour(item, pourItems));
     const shown = new Set<string>();
-    for (const drink of drinks) {
-      const addOns = usualAddOnsFor(db, drink.id).filter((addOn) => !shown.has(addOn.key));
+    for (const { item, earlier } of drinks) {
+      const addOns = addOnsFrom(db, item, earlier).filter((addOn) => !shown.has(addOn.key));
       for (const addOn of addOns) shown.add(addOn.key);
-      if (addOns.length > 0) out[drink.id] = addOns;
+      if (addOns.length > 0) out[item.id] = addOns;
     }
   } catch (error) {
     // A suggestion is never worth a broken meal screen.
@@ -331,5 +394,8 @@ export function mealAddOns(db: Database, mealId: string): Record<string, UsualAd
 
 /** One tap: the add-on, as last logged, into `mealId` — through `addMealItem`. */
 export function addUsualAddOn(db: Database, mealId: string, addOn: UsualAddOn): string {
-  return addMealItem(db, mealId, addOnItem(addOn));
+  const id = addMealItem(db, mealId, addOnItem(addOn));
+  // An add renames the meal by what it now holds, unless he typed it (L6).
+  refreshMealName(db, mealId);
+  return id;
 }

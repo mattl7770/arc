@@ -189,7 +189,9 @@ export function logMealFromTemplate(
   if (!template) return null;
   const items = templateItemsToLog(db, templateId);
   if (items.length === 0) return null;
-  return logMealWithItems(db, { date, time, name: template.name, items }).mealId;
+  // A saved meal's name is one he chose (0073): never renamed by an add.
+  return logMealWithItems(db, { date, time, name: template.name, name_typed: true, items })
+    .mealId;
 }
 
 /**

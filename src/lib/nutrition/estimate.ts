@@ -189,7 +189,13 @@ export type QuestionEffect =
       micros: string | null;
     }
   /** Drop an item — "did you eat the bun?" → no. */
-  | { kind: 'remove_item'; name: string };
+  | { kind: 'remove_item'; name: string }
+  /**
+   * Scale EVERY item — never from the model (the parser's vocabulary stays
+   * four), only ARC's own question when three photo runs disagree (round 4,
+   * L8, {@link combineEstimateRuns}): "about 780 kcal" scales the plate.
+   */
+  | { kind: 'scale_all'; factor: number };
 
 /** One button answer, carrying the effect of choosing it. */
 export type QuestionOption = { label: string; effect: QuestionEffect };
@@ -360,10 +366,19 @@ export function estimatorContext(options: EstimatorOptions): {
     lines.push(`${options.region}. Price a chain or branded item from that country's menu.`);
   }
   if (options.webSearch) {
+    // Round 4, L1 (the owner: the logger "did not look up Carl's Jr"). The old
+    // line was permissive ("use it when a published figure beats an
+    // estimate"), so a named chain could be priced from memory. A named
+    // restaurant, chain or brand is now a lookup, every time; everything else
+    // keeps the old judgment. Wording only: the effort and the cap are as
+    // they were. This block is uncached context, so it costs the prompt's
+    // ceiling nothing.
     lines.push(
-      'Web search is available: use it when a published figure (a chain menu, a product label) ' +
-        'beats an estimate. A query names only the food and the place, never anything about the ' +
-        'person. Your reply is still ONLY the JSON object.'
+      'Web search is available. When the meal names a restaurant, chain or brand, you MUST ' +
+        'search for its published figures (the menu, the nutrition page, the label) before ' +
+        'you price those items, and price them from what you find. Otherwise search when a ' +
+        'published figure beats an estimate. A query names only the food and the place, never ' +
+        'anything about the person. Your reply is still ONLY the JSON object.'
     );
   }
   return {
@@ -1000,11 +1015,133 @@ export async function estimateMeal(
   if (!apiKey || !fetchImpl) throw new MealEstimationUnavailableError();
 
   const req = buildMealEstimationRequest(input, currentEstimatorOptions());
-  const turn = await runEstimatorTurn({ apiKey, fetchImpl }, req, 'meal_estimate', signal);
-  if (turn.refused) {
-    throw new MealEstimateRefusedError('The model declined to estimate this meal.');
+  const once = async (): Promise<MealEstimate> => {
+    const turn = await runEstimatorTurn({ apiKey, fetchImpl }, req, 'meal_estimate', signal);
+    if (turn.refused) {
+      throw new MealEstimateRefusedError('The model declined to estimate this meal.');
+    }
+    return { ...parseMealEstimate(turn.text), searches: turn.searches };
+  };
+  // Round 4, L8: a PHOTO on Generous runs three times at once. Each run is its
+  // own call, so each is billed and filed in the spend ledger on its own
+  // (runCoachTurn's usage sink, callType 'meal_estimate').
+  const runs = input.kind === 'photo' ? photoEstimateRuns(activeUsagePolicy()) : 1;
+  if (runs <= 1) return once();
+  return settleEstimateRuns(await Promise.allSettled(Array.from({ length: runs }, once)));
+}
+
+/**
+ * How many runs a photo estimate gets (round 4, L8): three on Generous, one
+ * otherwise. The live level is the EFFECTIVE one, so a day over its soft
+ * budget (which runs Lean) gets one.
+ */
+export function photoEstimateRuns(policy: { level: string }): number {
+  return policy.level === 'generous' ? PHOTO_ESTIMATE_RUNS : 1;
+}
+
+/** The owner's number (round 4, L8). */
+export const PHOTO_ESTIMATE_RUNS = 3;
+
+/** Runs further apart than this share of their median ask him (round 4, L8). */
+export const RUN_SPREAD_ASK = 0.2;
+
+/**
+ * The parallel runs, settled: the ones that came back are combined
+ * ({@link combineEstimateRuns}); a run that failed is simply not one of them.
+ * When EVERY run failed, the first failure is thrown as it was, so a network
+ * failure still queues (0057) and a refusal still parks.
+ */
+export function settleEstimateRuns(results: PromiseSettledResult<MealEstimate>[]): MealEstimate {
+  const landed = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  if (landed.length === 0) {
+    const first = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    throw first?.reason ?? new MealEstimateParseError('No estimate came back.');
   }
-  return { ...parseMealEstimate(turn.text), searches: turn.searches };
+  return combineEstimateRuns(landed);
+}
+
+/** An estimate's energy: plain items' kcal, a dish's parts' kcal. Null when none is priced. */
+export function estimateTotalKcal(estimate: MealEstimate): number | null {
+  let total = 0;
+  let priced = false;
+  for (const item of estimate.items) {
+    const parts = isCompositeEstimateItem(item)
+      ? item.components!.map((c) => c.kcal)
+      : [item.kcal ?? null];
+    for (const kcal of parts) {
+      if (kcal == null) continue;
+      total += kcal;
+      priced = true;
+    }
+  }
+  return priced ? total : null;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/**
+ * Several runs of one photo, made into one estimate (round 4, L8; the owner:
+ * "three runs at once, median total, items from the run nearest the median, a
+ * question to him when the runs disagree by >20%").
+ *
+ * - The median of the runs' totals; the run whose total is nearest it gives
+ *   the items, title, notes and its own questions (ties to the earlier run).
+ *   With three runs that is the median run itself; with two left (one failed)
+ *   it is the nearer of the two to their mean.
+ * - When (highest − lowest) / median is over {@link RUN_SPREAD_ASK}, a question
+ *   leads: how big was it, with the median first (what the items already
+ *   assume) and the low and high run as the other answers, each scaling every
+ *   item ({@link QuestionEffect} `scale_all`). The run's own questions follow,
+ *   up to {@link MAX_ESTIMATE_QUESTIONS} in all.
+ * - The searches of every run are kept, for the "Searched" line.
+ *
+ * Arithmetic and a fact about the runs, never a judgment: what the plate is
+ * stays the model's, and the size is his answer.
+ */
+export function combineEstimateRuns(runs: MealEstimate[]): MealEstimate {
+  if (runs.length === 0) throw new MealEstimateParseError('No estimate came back.');
+  const searches = runs.flatMap((run) => run.searches ?? []);
+  const priced = runs
+    .map((run, index) => ({ run, index, kcal: estimateTotalKcal(run) }))
+    .filter((r): r is { run: MealEstimate; index: number; kcal: number } => r.kcal !== null);
+  if (runs.length === 1 || priced.length === 0) {
+    return { ...runs[0]!, searches };
+  }
+  const mid = median(priced.map((r) => r.kcal));
+  const chosen = priced.reduce((best, r) =>
+    Math.abs(r.kcal - mid) < Math.abs(best.kcal - mid) ? r : best
+  );
+  const low = Math.min(...priced.map((r) => r.kcal));
+  const high = Math.max(...priced.map((r) => r.kcal));
+  const questions = [...chosen.run.questions];
+  if (priced.length >= 2 && chosen.kcal > 0 && mid > 0 && (high - low) / mid > RUN_SPREAD_ASK) {
+    const about = (kcal: number) => `About ${Math.round(kcal / 10) * 10} kcal`;
+    const options: QuestionOption[] = [
+      { label: about(chosen.kcal), effect: { kind: 'scale_all', factor: 1 } },
+    ];
+    for (const kcal of [low, high]) {
+      const label = about(kcal);
+      if (options.some((o) => o.label === label)) continue;
+      options.push({ label, effect: { kind: 'scale_all', factor: kcal / chosen.kcal } });
+    }
+    if (options.length >= 2) {
+      questions.unshift({
+        id: 'runs-spread',
+        ask: `The estimates ranged from ${Math.round(low)} to ${Math.round(high)} kcal. How big was it?`,
+        options,
+        allowOther: false,
+      });
+    }
+  }
+  return {
+    ...chosen.run,
+    questions: questions.slice(0, MAX_ESTIMATE_QUESTIONS),
+    searches,
+  };
 }
 
 /**
@@ -1221,7 +1358,11 @@ export const MEAL_REVISION_SYSTEM_PROMPT = [
 export function buildMealRevisionRequest(
   meal: MealRevisionSubject,
   instruction: string,
-  options: EstimatorOptions = NO_ESTIMATOR_OPTIONS
+  options: EstimatorOptions = NO_ESTIMATOR_OPTIONS,
+  /** The meal's photos as base64 JPEGs, oldest first — a whole-meal
+   *  reassessment's (round 4, L3). Absent on a plain correction, whose request
+   *  is then byte-identical to before. */
+  images: readonly string[] = []
 ): MealEstimationRequest {
   const line = (item: MealRevisionItem, indent: string): string[] => {
     // EVERY micro the item records, by the key the model answers in (sodium
@@ -1296,9 +1437,91 @@ export function buildMealRevisionRequest(
   ].join('\n');
   return {
     system: MEAL_REVISION_SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: [{ type: 'text', text }] }],
+    messages: [
+      {
+        role: 'user',
+        content: [
+          // Images before the text, as the vision docs recommend.
+          ...images.map(
+            (data): VisionImageBlock => ({
+              type: 'image',
+              source: { type: 'base64', media_type: 'image/jpeg', data },
+            })
+          ),
+          { type: 'text', text },
+        ],
+      },
+    ],
     ...estimatorContext(options),
   };
+}
+
+/** At most this many photos ride one reassessment: the newest, the new one last. */
+export const REASSESS_MAX_PHOTOS = 4;
+
+/**
+ * The "correction" a whole-meal reassessment sends (round 4, L3; the owner:
+ * "a photo or description reassesses the WHOLE meal from all its photos and
+ * current items, and shows what changed before saving"). It rides the
+ * revision prompt's user turn, so the prompt and its ceiling do not move.
+ */
+export function reassessInstruction(input: {
+  description: string | null;
+  photos: number;
+  newPhoto: boolean;
+}): string {
+  const lines: string[] = [];
+  if (input.photos > 0) {
+    lines.push(
+      input.newPhoto
+        ? `${input.photos} photo${input.photos === 1 ? '' : 's'} of this meal are attached; the last one is new and shows more of what was eaten.`
+        : `${input.photos} photo${input.photos === 1 ? '' : 's'} of this meal are attached.`
+    );
+  }
+  const words = (input.description ?? '').trim();
+  if (words !== '') lines.push(`Also eaten, in the user's words: ${words}`);
+  lines.push(
+    'Reassess the WHOLE meal from every photo and the items as they stand: add what is new, ' +
+      'adjust what the new evidence changes, keep what it does not, and give a title for the ' +
+      'whole meal.'
+  );
+  return lines.join(' ');
+}
+
+/**
+ * Reassess a logged meal as a whole (round 4, L3): its photos, its items as
+ * they stand, plus a new photo and/or words. One turn through the revision
+ * path (`meal_revision`), so it parses, grounds and reviews exactly as a
+ * correction does. NOT written: the caller shows what changed and saves on
+ * his tap.
+ */
+export async function reassessMeal(
+  meal: MealRevisionSubject,
+  input: { photos: readonly string[]; newPhoto: string | null; description: string | null },
+  signal?: AbortSignal
+): Promise<MealEstimate> {
+  const apiKey = apiKeyStore.get();
+  const fetchImpl = loadStreamingFetch();
+  if (!apiKey || !fetchImpl) throw new MealEstimationUnavailableError();
+  const images = [
+    ...input.photos.slice(-(REASSESS_MAX_PHOTOS - (input.newPhoto ? 1 : 0))),
+    ...(input.newPhoto ? [input.newPhoto] : []),
+  ];
+  const req = buildMealRevisionRequest(
+    meal,
+    reassessInstruction({
+      description: input.description,
+      photos: images.length,
+      newPhoto: input.newPhoto !== null,
+    }),
+    currentEstimatorOptions(),
+    images
+  );
+  const turn = await runEstimatorTurn({ apiKey, fetchImpl }, req, 'meal_revision', signal);
+  if (turn.refused) {
+    throw new MealEstimateRefusedError('The model declined to reassess this meal.');
+  }
+  return { ...parseMealEstimate(turn.text), searches: turn.searches };
 }
 
 /**

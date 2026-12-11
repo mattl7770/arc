@@ -38,6 +38,10 @@ export type MealRow = {
    *  L7): JSON `{seen, questions}`, read through src/lib/nutrition/meal-check.ts.
    *  NULL on every ordinary meal. Optional so a hand-built row need not carry it. */
   estimate_check?: string | null;
+  /** 1 when he typed or chose this name (0073, round 4 L6): it is never
+   *  rewritten when the meal's contents change. 0 when the app or the model
+   *  made it up, and the rule may rename it. */
+  name_typed: 0 | 1;
   created_at: Timestamp;
   updated_at: Timestamp;
 };
@@ -57,6 +61,9 @@ export type NewMeal = {
   carbs_g?: number | null;
   fat_g?: number | null;
   notes?: string | null;
+  /** Whether he typed the name (0073). Default TRUE here: this is the manual
+   *  form's writer, whose Meal field he types. The Coach passes false. */
+  name_typed?: boolean;
 };
 
 /** The day's summed intake for the "Today" card. NULL macros sum as absent. */
@@ -266,6 +273,9 @@ export type NewMealWithItems = {
   source?: Extract<DataSource, 'manual' | 'ai_suggested'>;
   /** Set by logRecipe (0030) — the meal's cooked-from provenance. */
   recipe_id?: string | null;
+  /** Whether he typed or chose the name (0073). Default FALSE: an estimate's
+   *  title or a product's name. A saved meal or a recipe passes true. */
+  name_typed?: boolean;
   items: NewMealItem[];
 };
 
