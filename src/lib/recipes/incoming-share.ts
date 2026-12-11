@@ -78,6 +78,25 @@ export function consumeIncomingShare(): RecipeImportShare | null {
   }
 }
 
+/**
+ * Read what was shared WITHOUT clearing it — the share chooser's look (round
+ * 4, L9, app/share-choose.tsx). Whichever door he picks then consumes it: the
+ * recipe import through {@link consumeIncomingShare} as it always has, the
+ * meal estimate the same way. Null when nothing is there; never throws.
+ */
+export function peekIncomingShare(): RecipeImportShare | null {
+  const sharing = loadSharing();
+  if (!sharing) return null;
+  try {
+    return (
+      recipeImportShareFromPayloads(sharing.getSharedPayloads()) ??
+      (lastConsumed && Date.now() - lastConsumed.at < REPLAY_MS ? lastConsumed.share : null)
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** The slice of expo-file-system's File this module reads a screenshot with. */
 type FileCtor = new (uri: string) => { base64(): Promise<string> };
 

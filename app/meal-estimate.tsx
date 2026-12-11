@@ -53,6 +53,8 @@ import type { NewMealItem } from '@/lib/nutrition/types';
 import { apiKeyStore } from '@/lib/ai/api-key-store';
 import type { WebSearchSummary } from '@/lib/ai/web-search';
 import { joinNearbyMealWithUndo } from '@/lib/nutrition/undo-offers';
+import { ORDER_PHOTO_CONTEXT } from '@/lib/nutrition/share-order';
+import { readSharedImageBase64 } from '@/lib/recipes/incoming-share';
 
 /**
  * AI meal estimation → editable review (docs/nutrition-subapp.md §6). Describe a
@@ -164,7 +166,14 @@ export default function MealEstimateScreen() {
   // `describe` is a description typed elsewhere — the quick-log box behind the
   // Action Button (app/quick-log.tsx, item 63). It fills the field and runs
   // the estimate once, on arrival; the review is still the only way to a write.
-  const { start, describe } = useLocalSearchParams<{ start?: string; describe?: string }>();
+  // `sharedPhoto` is a screenshot of a food ORDER shared in from another app
+  // (round 4, L9, app/share-choose.tsx): estimated once, on arrival, with the
+  // order context, like a handed-over description.
+  const { start, describe, sharedPhoto } = useLocalSearchParams<{
+    start?: string;
+    describe?: string;
+    sharedPhoto?: string;
+  }>();
   const handoff = typeof describe === 'string' ? describe.trim() : '';
   const [permission, requestPermission] = useCameraPermission();
   const cameraRef = useRef<CameraHandle | null>(null);
@@ -302,7 +311,30 @@ export default function MealEstimateScreen() {
    */
   const handedOver = useRef(false);
   useEffect(() => {
-    if (handedOver.current || handoff === '' || !available || start === 'camera') return;
+    if (handedOver.current || !available || start === 'camera') return;
+    if (typeof sharedPhoto === 'string' && sharedPhoto !== '') {
+      handedOver.current = true;
+      void (async () => {
+        const base64 = await readSharedImageBase64(sharedPhoto);
+        if (!base64) {
+          return setPhase({
+            kind: 'error',
+            message: 'Couldn’t read the shared image. Describe the order instead.',
+          });
+        }
+        await run(
+          {
+            kind: 'photo',
+            base64Jpeg: base64,
+            mediaType: 'image/jpeg',
+            description: ORDER_PHOTO_CONTEXT,
+          },
+          { base64Jpeg: base64, width: null, height: null, source: 'library' }
+        );
+      })();
+      return;
+    }
+    if (handoff === '') return;
     handedOver.current = true;
     void run({ kind: 'text', description: handoff });
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -2056,8 +2056,8 @@ console.log('26. quick box: arc://quick, the route it reaches, and the hand-offs
     ? ok('+native-intent hands arc://quick to the gate and returns null, cold or warm')
     : bad('redirect', JSON.stringify({ cold, warm, d: gate.delivered }));
   redirectSystemPath({ path: 'arc://quick-log', initial: false }) === 'arc://quick-log' &&
-  redirectSystemPath({ path: 'arc://expo-sharing', initial: true }) === '/recipe-import'
-    ? ok('every other path is untouched, and a share still goes to /recipe-import')
+  redirectSystemPath({ path: 'arc://expo-sharing', initial: true }) === '/share-choose'
+    ? ok('every other path is untouched, and a share goes to the share chooser (round 4 L9)')
     : bad('redirect neighbours');
 
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');

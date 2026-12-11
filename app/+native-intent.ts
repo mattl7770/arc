@@ -3,8 +3,10 @@ import { isQuickLink, requestQuickLaunch } from '@/lib/log/quick-launch';
 /**
  * Native-intent redirect (expo-router): a share delivered by expo-sharing's
  * experimental share-INTO-app extension wakes the app with an `expo-sharing`
- * deep link. Route it to the import screen, which consumes the payloads
- * (src/lib/recipes/incoming-share.ts). Every other system path passes through
+ * deep link. Route it to the share chooser (app/share-choose.tsx, round 4 L9):
+ * Food order goes to the meal estimate, Recipe to the import screen, and
+ * whichever he picks consumes the payloads (src/lib/recipes/incoming-share.ts).
+ * Every other system path passes through
  * untouched — except one.
  *
  * `arc://quick` (item 63, the quick-log box) is NOT navigated here. It is
@@ -20,5 +22,6 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
     requestQuickLaunch();
     return null;
   }
-  return path.includes('expo-sharing') ? '/recipe-import' : path;
+  // Round 4, L9: a share is a food order or a recipe, and he says which.
+  return path.includes('expo-sharing') ? '/share-choose' : path;
 }

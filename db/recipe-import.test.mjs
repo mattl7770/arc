@@ -656,13 +656,46 @@ function fakeFetch(routes) {
     ok('without the native module the seam no-ops (current-binary behavior)');
   } else bad('module-absent seam');
 
-  // The deep-link redirect: expo-sharing deliveries land on the import screen.
+  // The deep-link redirect: expo-sharing deliveries land on the share chooser
+  // (round 4, L9), whose Recipe door opens the import screen.
   if (
-    redirectSystemPath({ path: 'arc://expo-sharing?x=1', initial: false }) === '/recipe-import' &&
+    redirectSystemPath({ path: 'arc://expo-sharing?x=1', initial: false }) === '/share-choose' &&
     redirectSystemPath({ path: '/labs', initial: false }) === '/labs'
   ) {
-    ok('+native-intent routes expo-sharing links to /recipe-import, others pass through');
+    ok('+native-intent routes expo-sharing links to /share-choose, others pass through');
   } else bad('native-intent redirect');
+
+  // Round 4, L9: the chooser's pure parts and its wiring.
+  const order = await import('../src/lib/nutrition/share-order.ts');
+  const chooser = readFileSync(new URL('../app/share-choose.tsx', import.meta.url), 'utf8');
+  order.looksLikeFoodOrder({ kind: 'text', text: 'Your Uber Eats order from Carl’s Jr. Subtotal $14.20' }) &&
+  order.looksLikeFoodOrder({ kind: 'url', url: 'https://www.doordash.com/orders/123' }) &&
+  !order.looksLikeFoodOrder({ kind: 'text', text: '2 cups flour, 1 egg, bake at 180C' }) &&
+  !order.looksLikeFoodOrder({ kind: 'url', url: 'https://www.bbcgoodfood.com/recipes/x' }) &&
+  !order.looksLikeFoodOrder({ kind: 'photo', uri: 'file:///a.png' }) &&
+  !order.looksLikeFoodOrder(null)
+    ? ok('L9: order words or a delivery link put Food order first; a recipe, a photo or nothing do not')
+    : bad('looksLikeFoodOrder');
+  const described = order.orderDescription('Big  Carl\n1x Fries ' + 'x'.repeat(3000));
+  described.startsWith('A food delivery order I shared. Look up the restaurant') &&
+  described.includes('Big Carl 1x Fries') &&
+  described.length < order.ORDER_TEXT_MAX + 200 &&
+  order.ORDER_PHOTO_CONTEXT.includes('not a photo of the food') &&
+  !/—/.test(described + order.ORDER_PHOTO_CONTEXT)
+    ? ok('L9: an order’s words are capped, flattened and told to look the restaurant up')
+    : bad('orderDescription', described.slice(0, 120));
+  chooser.includes('peekIncomingShare()') &&
+  chooser.includes("router.replace('/recipe-import')") &&
+  chooser.includes("params: { sharedPhoto: taken.uri }") &&
+  chooser.includes('describe: orderDescription(taken.text)') &&
+  chooser.includes('consumeIncomingShare() ?? share')
+    ? ok('L9: the chooser peeks; Recipe opens the import (which consumes), Food order consumes and opens the estimate')
+    : bad('chooser wiring');
+  const estimateScreen = readFileSync(new URL('../app/meal-estimate.tsx', import.meta.url), 'utf8');
+  estimateScreen.includes('readSharedImageBase64(sharedPhoto)') &&
+  estimateScreen.includes('description: ORDER_PHOTO_CONTEXT')
+    ? ok('L9: a shared order screenshot is estimated as a photo with the order context')
+    : bad('estimate shared photo');
 }
 
 // --- 9. A6: the link survives the rungs that don't fetch ----------------------
@@ -799,7 +832,9 @@ function fakeFetch(routes) {
   // And the redirect it protects still points at a screen that sits in that
   // stack, on the cold start specifically (`initial: true`).
   const tree = anchor ? routeTree({ anchor }) : routeTree(null);
-  redirectSystemPath({ path: 'arc://expo-sharing', initial: true }) === '/recipe-import' &&
+  // Round 4, L9: a share lands on the chooser first, which REPLACES itself
+  // with recipe import, so the import sits in the same anchored stack.
+  redirectSystemPath({ path: 'arc://expo-sharing', initial: true }) === '/share-choose' &&
   tree.children.some((child) => child.route === 'recipe-import')
     ? ok('a cold-start share resolves to a real screen above the anchored tabs')
     : bad('cold-start share target');
