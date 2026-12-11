@@ -252,11 +252,13 @@ console.log('7. a timezone change: the marked days are excluded and excused');
   const id = experiment(db, ['hrv']);
   seedHrv(db, 10);
   allDone(db, id);
+  // The second pair is five hours, not one: since round 4 (T3) a shift under
+  // three hours is noted only and excludes nothing.
   db.run(`INSERT INTO timezone_changes (id, changed_at, from_offset_min, to_offset_min, from_local_date, to_local_date)
           VALUES ('out', '2026-08-05T07:00:00.000Z', -480, 60, '2026-08-05', '2026-08-05'),
                  ('back', '2026-08-07T07:00:00.000Z', 60, -480, '2026-08-07', '2026-08-07'),
-                 ('trip', '2026-08-22T07:00:00.000Z', -480, -420, '2026-08-22', '2026-08-22'),
-                 ('home', '2026-08-23T07:00:00.000Z', -420, -480, '2026-08-23', '2026-08-23')`);
+                 ('trip', '2026-08-22T07:00:00.000Z', -480, -180, '2026-08-22', '2026-08-22'),
+                 ('home', '2026-08-23T07:00:00.000Z', -180, -480, '2026-08-23', '2026-08-23')`);
   const r = experimentReadout(db, getExperiment(db, id), AFTER);
   const hrv = metricOf(r, 'hrv');
   const ex = new Set(r.excludedDates);
