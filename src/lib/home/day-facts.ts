@@ -70,6 +70,27 @@ export type DayFactsInput = {
   screenings: { name: string; nextDue: string }[];
   /** Active experiments. */
   experiments: { id: string; title: string; ready: boolean; daysLeft: number }[];
+  /**
+   * Rotations on today (round 4, P1/P2): what the order says, what is on the
+   * list, and any pick. Optional so a caller from before round 4 still builds.
+   */
+  rotations?: RotationFactInput[];
+};
+
+/** One rotation as the facts state it. */
+export type RotationFactInput = {
+  protocolId: string;
+  itemId: string;
+  title: string;
+  protocolName: string;
+  sessions: { id: string; title: string }[];
+  perWeek: number | null;
+  doneThisWeek: number;
+  /** The session the order gives today. */
+  nextId: string;
+  /** Today's row: its session and status, or null on a rest day. */
+  row: { sessionId: string | null; status: string } | null;
+  pick: { session: string | null; why: string | null; by: 'coach' | 'owner' } | null;
 };
 
 // --- What comes out ------------------------------------------------------------
@@ -79,7 +100,17 @@ export type FactTag =
   | { tag: string; kind: 'row'; id: string; title: string }
   | { tag: string; kind: 'routine'; id: string; title: string }
   | { tag: string; kind: 'reminder'; id: string; title: string }
-  | { tag: string; kind: 'experiment'; id: string; title: string };
+  | { tag: string; kind: 'experiment'; id: string; title: string }
+  /** A rotation (round 4): `id` is `<protocol>:<item>`, `sessions` its session ids in order. */
+  | {
+      tag: string;
+      kind: 'rotation';
+      id: string;
+      title: string;
+      protocolId: string;
+      itemId: string;
+      sessions: string[];
+    };
 
 export type DayFacts = {
   clock: string;
@@ -135,6 +166,8 @@ export type DayFacts = {
     screenings: { name: string; due: string; overdue: boolean }[];
     experiments: { tag: string; id: string; title: string; ready: boolean; daysLeft: number }[];
   };
+  /** Rotations on today, tagged t1…tN. */
+  rotations: (RotationFactInput & { tag: string })[];
   tags: FactTag[];
 };
 
@@ -269,6 +302,20 @@ export function buildDayFacts(input: DayFactsInput): DayFacts {
     return { tag, ...experiment };
   });
 
+  const rotations = (input.rotations ?? []).map((rotation, index) => {
+    const tag = `t${index + 1}`;
+    tags.push({
+      tag,
+      kind: 'rotation',
+      id: `${rotation.protocolId}:${rotation.itemId}`,
+      title: rotation.title,
+      protocolId: rotation.protocolId,
+      itemId: rotation.itemId,
+      sessions: rotation.sessions.map((s) => s.id),
+    });
+    return { tag, ...rotation };
+  });
+
   const sleepEnd = input.sleepEnd ? new Date(input.sleepEnd) : null;
 
   return {
@@ -303,6 +350,7 @@ export function buildDayFacts(input: DayFactsInput): DayFacts {
       })),
       experiments,
     },
+    rotations,
     tags,
   };
 }
@@ -405,5 +453,37 @@ export function dayFactsLines(facts: DayFacts): string[] {
   ];
   lines.push(`Open loops: ${loopParts.length === 0 ? 'none.' : loopParts.join(' · ')}`);
 
+  for (const rotation of facts.rotations) lines.push(rotationFactLine(rotation));
+
   return lines;
+}
+
+/**
+ * One rotation as a fact line: its sessions numbered in order (the numbers a
+ * PICK line names), the week's count, what the order gives today, and what
+ * today shows and who chose it. States; recommends nothing.
+ */
+function rotationFactLine(rotation: RotationFactInput & { tag: string }): string {
+  const numbered = rotation.sessions.map((s, i) => `${i + 1} ${quoted(s.title)}`).join(' · ');
+  const nameOf = (id: string | null) => {
+    const at = rotation.sessions.findIndex((s) => s.id === id);
+    return at === -1 ? '?' : `${at + 1} ${quoted(rotation.sessions[at]!.title)}`;
+  };
+  const week =
+    rotation.perWeek === null
+      ? `${rotation.doneThisWeek} done this week`
+      : `${rotation.doneThisWeek} of ${rotation.perWeek} this week`;
+  const who = rotation.pick
+    ? rotation.pick.by === 'owner'
+      ? 'his own pick, which stands'
+      : `your pick${rotation.pick.why ? `: ${rotation.pick.why}` : ''}`
+    : 'the order';
+  const shows =
+    rotation.row === null
+      ? `rest day (${who})`
+      : `${nameOf(rotation.row.sessionId)}, ${rotation.row.status} (${who})`;
+  return (
+    `Rotation ${rotation.tag} ${quoted(rotation.title)} (${rotation.protocolName}), ${week}: ` +
+    `${numbered}. Next in order: ${nameOf(rotation.nextId)}. Today: ${shows}.`
+  );
 }

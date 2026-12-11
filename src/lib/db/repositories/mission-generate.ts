@@ -583,6 +583,20 @@ function rotationHistory(db: Database, protocolId: string, itemId: string, date:
 }
 
 /**
+ * The session the ORDER gives `date` for one rotation item, ignoring any pick
+ * — what the hub prints as "next" and the pass is told is next in order.
+ */
+export function rotationOrderNext<T extends RotationSession>(
+  db: Database,
+  protocolId: string,
+  itemId: string,
+  sessions: readonly T[],
+  date: string
+): T | null {
+  return rotationNext(sessions, rotationHistory(db, protocolId, itemId, date));
+}
+
+/**
  * Whether an item's cadence puts it on `date`. Everything except a quota — and,
  * under `adjusting`, an every-N-days item that has been completed at least once
  * — is decided by pure arithmetic in src/lib/protocols/cadence.ts; the two

@@ -35,7 +35,10 @@ import type { RotationSession } from './types';
  * The session ids done in the current, unfinished pass through `sessions`.
  * `done` is every completed session of this item, OLDEST FIRST.
  */
-export function rotationPass(sessions: readonly RotationSession[], done: readonly string[]): Set<string> {
+export function rotationPass(
+  sessions: readonly RotationSession[],
+  done: readonly string[]
+): Set<string> {
   const known = new Set(sessions.map((session) => session.id));
   let pass = new Set<string>();
   for (const id of done) {
@@ -50,10 +53,10 @@ export function rotationPass(sessions: readonly RotationSession[], done: readonl
  * The next session in order, or null for an empty list. `done` is every
  * completed session of this item, oldest first.
  */
-export function rotationNext(
-  sessions: readonly RotationSession[],
+export function rotationNext<T extends RotationSession>(
+  sessions: readonly T[],
   done: readonly string[]
-): RotationSession | null {
+): T | null {
   if (sessions.length === 0) return null;
   const pass = rotationPass(sessions, done);
   return sessions.find((session) => !pass.has(session.id)) ?? sessions[0]!;
