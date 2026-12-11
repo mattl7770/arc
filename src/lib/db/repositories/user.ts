@@ -368,7 +368,13 @@ export function setTimezoneCursor(db: Database, offsetEastMin: number): void {
  * homes, which is ARC's behaviour before T4.
  */
 export function getTimezoneHomes(db: Database): TimezoneHome[] {
-  const obj = parseObject(getOrCreateUser(db).preferences);
+  // Read-only on purpose: the trip derivation calls this from read paths
+  // (findings, readiness) that must never create the user row.
+  const row = db.get<{ preferences: string }>(
+    'SELECT preferences FROM users ORDER BY created_at, id LIMIT 1'
+  );
+  if (!row) return [];
+  const obj = parseObject(row.preferences);
   return normalizeHomes(readSection(obj, 'timezone').homes);
 }
 
