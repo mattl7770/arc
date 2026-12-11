@@ -10,6 +10,7 @@
  * fragment it replaces, never delete it, so a reload shows what the record
  * holds.
  */
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 import { migrate } from '../src/lib/db/migrate.ts';
@@ -493,6 +494,120 @@ console.log('14. a re-read of the thread keeps a failed turn that never reached 
   keepUnsentTail([question], [question, { ...failed, persisted: undefined }]).length === 1
     ? ok('a persisted turn, or a still-streaming one, is never carried twice')
     : bad('carried a persisted or streaming turn');
+}
+
+console.log('15. photos in the thread (0070, round 4 C6): stored with the turn, replayed while recent');
+{
+  const { listMessageImages } = await import('../src/lib/db/repositories/ai-chat.ts');
+  const { buildWireHistory } = await import('../src/lib/ai/history-window.ts');
+  const P = await import('../src/lib/ai/chat-photos.ts');
+  const { db, raw } = freshDb();
+  const conv = createConversation(db);
+  const a = { base64Jpeg: 'AAAA', width: 576, height: 1024 };
+  const b = { base64Jpeg: 'BBBB', width: null, height: null };
+  const id = appendMessage(db, conv, 'user', 'what is this?', null, 'complete', [a, b]);
+  const plain = appendMessage(db, conv, 'user', 'no photo');
+  const images = listMessageImages(db, [id, plain]);
+  JSON.stringify(images.get(id)) === JSON.stringify([a, b]) && !images.has(plain)
+    ? ok('photos land with their message, in order; a message without one has none')
+    : bad('images', JSON.stringify([...images]));
+  // An empty image never lands, and the turn with it does not either.
+  throws(() => appendMessage(db, conv, 'user', 'x', null, 'complete', [{ base64Jpeg: '', width: null, height: null }]))
+    ? ok('an empty photo is refused, and its turn rolls back with it')
+    : bad('empty photo accepted');
+  listMessages(db, conv).length === 2
+    ? ok('…no half-written turn left behind')
+    : bad('rollback', String(listMessages(db, conv).length));
+  raw.exec('DELETE FROM ai_conversations');
+  raw.prepare('SELECT count(*) c FROM ai_message_images').get().c === 0
+    ? ok('a photo goes when its turn goes (cascade)')
+    : bad('orphan photo');
+
+  // The wire: recent photo turns carry image blocks ahead of the text; older
+  // ones a one-line stand-in; a photo with no words is still a turn.
+  const now = new Date();
+  const t = now.getTime();
+  const msg = (role, content, images) => ({ id: `${role}${t}${content}`, role, content, createdAt: t, ...(images ? { images } : {}) });
+  const wire = buildWireHistory(
+    [
+      msg('user', 'old photo', [a]),
+      msg('assistant', 'A salad.'),
+      msg('user', 'thanks'),
+      msg('assistant', 'Sure.'),
+      msg('user', '', [b]),
+    ],
+    null,
+    now
+  );
+  const last = wire[wire.length - 1];
+  Array.isArray(last.content) &&
+  last.content[0].type === 'image' &&
+  last.content[0].source.data === 'BBBB' &&
+  last.content.every((block) => block.type !== 'text' || block.text.trim().length > 0)
+    ? ok('the latest photo rides the wire as an image block; no empty text block')
+    : bad('latest photo', JSON.stringify(last));
+  typeof wire[0].content === 'string' &&
+  wire[0].content.includes('old photo') &&
+  wire[0].content.includes('no longer attached')
+    ? ok('an older photo turn carries a stand-in, not the image')
+    : bad('older photo', JSON.stringify(wire[0]));
+  P.turnHasPhoto([msg('user', 'x', [a])]) && !P.turnHasPhoto([msg('user', 'x')])
+    ? ok('turnHasPhoto reads the turn being answered')
+    : bad('turnHasPhoto');
+
+  // The service: a photo turn never saves at once, and the note is uncached.
+  const svc = readFileSync(new URL('../src/lib/ai/coach-service.ts', import.meta.url), 'utf8');
+  svc.includes("latest?.role === 'user' && !photo && getSaveLogsAtOnce(db)") &&
+  svc.includes('photo ? PHOTO_TURN_NOTE : null') &&
+  !P.PHOTO_TURN_NOTE.includes('—')
+    ? ok('a photo turn goes to the card, never saved at once; its note rides the uncached block')
+    : bad('service wiring');
+}
+
+console.log('16. voice (round 4 C7): on-device only, and absent here');
+{
+  const V = await import('../src/lib/voice/dictation.ts');
+  V.dictationOptions('en-NZ').requiresOnDeviceRecognition === true &&
+  V.dictationOptions('en-NZ').lang === 'en-NZ'
+    ? ok('every start asks for on-device recognition, in the device locale')
+    : bad('options', JSON.stringify(V.dictationOptions('en-NZ')));
+  V.mergeDictation('', 'hello') === 'hello' &&
+  V.mergeDictation('had eggs', 'and toast') === 'had eggs and toast' &&
+  V.mergeDictation('had eggs ', 'and toast') === 'had eggs and toast' &&
+  V.mergeDictation('kept', '  ') === 'kept'
+    ? ok('speech joins what was already typed, one space between')
+    : bad('merge');
+  const r = await V.startDictation({ onText() {}, onEnd() {}, onError() {} });
+  !V.isDictationInstalled() && r.ok === false && r.reason === 'unavailable'
+    ? ok('without the native module the seam reports unavailable and starts nothing')
+    : bad('absent module', JSON.stringify(r));
+  const seam = readFileSync(new URL('../src/lib/voice/dictation.ts', import.meta.url), 'utf8');
+  const code = seam.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  code.includes("require('expo-speech-recognition')") &&
+  !/^import .*expo-speech-recognition/m.test(code) &&
+  code.indexOf('supportsOnDeviceRecognition()') < code.indexOf('speech.start(') &&
+  !code.includes('requestPermissionsAsync()') &&
+  !code.includes('requestSpeechRecognizerPermissionsAsync')
+    ? ok('lazy require; the on-device check comes before start; only the microphone is asked for')
+    : bad('seam source');
+  V.dictationErrorLine('aborted') === null && V.dictationErrorLine('not-allowed').includes('Settings')
+    ? ok('error lines: an abort is silent, a refusal names where to fix it')
+    : bad('error lines');
+  const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  const entry = app.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-speech-recognition');
+  const noFalseMic = app.expo.plugins
+    .filter((p) => Array.isArray(p) && (p[0] === 'expo-camera' || p[0] === 'expo-image-picker'))
+    .every((p) => typeof p[1].microphonePermission === 'string' && typeof p[1].cameraPermission === 'string');
+  entry &&
+  /no audio leaves/.test(entry[1].microphonePermission) &&
+  /no audio leaves/.test(entry[1].speechRecognitionPermission) &&
+  noFalseMic
+    ? ok('app.json: the plugin with plain usage strings, and no other plugin deletes the mic or camera key')
+    : bad('app.json');
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  /^~57\./.test(pkg.dependencies['expo-speech-recognition'] ?? '')
+    ? ok('package.json pins the SDK 57 line of expo-speech-recognition')
+    : bad('package pin');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

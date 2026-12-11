@@ -36,6 +36,7 @@ import { coachTapLanding, syncReminderNotifications } from '@/lib/notifications/
 import type { DrinksInput } from '@/lib/nutrition/drinks';
 import type { RailChip } from '@/lib/status/chips';
 import type { ReminderRow } from '@/lib/reminders/types';
+import type { ChatImage } from '@/types/coach';
 import {
   composerKey,
   NO_SEED,
@@ -258,9 +259,9 @@ export default function CoachScreen() {
   const clearCheckin = passThread.clearCheckin;
   const send = chat.send;
   const onSend = useCallback(
-    (text: string) => {
+    (text: string, images?: ChatImage[]) => {
       clearCheckin();
-      send(text);
+      send(text, images);
     },
     [clearCheckin, send]
   );

@@ -13,6 +13,7 @@ import { isLoggableCanonical, metricByKey } from '@/lib/log/metrics';
 import { isWholeMetricLine, parseCommand } from '@/lib/log/parse';
 import { screenTimeFiling } from '@/lib/screen-time/entry';
 import { noteTypedScreenTime } from '@/lib/screen-time/receipt-store';
+import { useDictation } from '@/hooks/use-dictation';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
 
 import { ScreenTimeReceipt } from './screen-time-receipt';
@@ -26,9 +27,12 @@ import { ScreenTimeReceipt } from './screen-time-receipt';
  * is for, so the block *is* the input rather than containing a second sunken box
  * inside itself — one device per block, and no boxes nested inside boxes.
  *
- * The pine button does double duty — a **mic** when the field is empty (voice
- * capture arrives with the Coach, Phase 3), a **send** arrow once there's text
- * (functional now). On send, the text runs through the offline parser
+ * The pine button does double duty — a **mic** when the field is empty, a
+ * **send** arrow once there's text. The mic is on-device dictation (round 4,
+ * C7, src/lib/voice/dictation.ts): what he says fills the field and is his to
+ * edit and send; speaking never logs anything on its own. While listening the
+ * button is a stop control. It replaced the stub that printed "Voice capture
+ * arrives with the Coach". On send, the text runs through the offline parser
  * (src/lib/log/parse.ts): a recognised metric ("weight 178") is logged to its
  * table, everything else is saved as a free note for the Coach.
  *
@@ -43,16 +47,11 @@ import { ScreenTimeReceipt } from './screen-time-receipt';
  */
 export function CommandField({ onLogged }: { onLogged: () => void }) {
   const [text, setText] = useState('');
-  const [voiceHint, setVoiceHint] = useState(false);
+  const dictation = useDictation(text, setText);
   const { units } = useUnitPreferences();
 
   const trimmed = text.trim();
-  const canSend = trimmed.length > 0;
-
-  const changeText = (next: string) => {
-    setText(next);
-    if (voiceHint) setVoiceHint(false);
-  };
+  const canSend = trimmed.length > 0 && !dictation.listening;
 
   const send = () => {
     if (!trimmed) return;
@@ -99,7 +98,6 @@ export function CommandField({ onLogged }: { onLogged: () => void }) {
     }
   };
 
-  const tapMic = () => setVoiceHint(true);
 
   return (
     <Block device="well">
@@ -109,7 +107,7 @@ export function CommandField({ onLogged }: { onLogged: () => void }) {
         <View className="max-h-28 min-h-[44px] flex-1 justify-center">
           <TextInput
             value={text}
-            onChangeText={changeText}
+            onChangeText={setText}
             placeholder="Log anything…"
             placeholderTextColor={palette.inkMuted}
             multiline
@@ -128,10 +126,14 @@ export function CommandField({ onLogged }: { onLogged: () => void }) {
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Voice log"
-            onPress={tapMic}
+            accessibilityLabel={dictation.listening ? 'Stop dictation' : 'Dictate an entry'}
+            onPress={dictation.toggle}
             className="h-11 w-11 items-center justify-center rounded-btn bg-pine active:opacity-70">
-            <Ionicons name="mic-outline" size={22} color={palette.pineOn} />
+            <Ionicons
+              name={dictation.listening ? 'stop' : 'mic-outline'}
+              size={22}
+              color={palette.pineOn}
+            />
           </Pressable>
         )}
       </View>
@@ -146,8 +148,10 @@ export function CommandField({ onLogged }: { onLogged: () => void }) {
           importantForAccessibility="no"
         />
         <Text className="flex-1 font-serif text-[13px] leading-5 text-ink-muted">
-          {voiceHint ? (
-            <Text className="text-ink-secondary">Voice capture arrives with the Coach.</Text>
+          {dictation.listening ? (
+            <Text className="text-ink-secondary">Listening. Tap stop when done.</Text>
+          ) : dictation.note ? (
+            <Text className="text-ink-secondary">{dictation.note}</Text>
           ) : (
             <>
               Type to log. A number with a metric (“weight 178”) files it; anything else is saved as

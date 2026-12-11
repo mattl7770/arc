@@ -12,6 +12,16 @@ import type { WriteKind } from '@/lib/ai/tools/types';
 
 export type ChatRole = 'user' | 'assistant';
 
+/**
+ * A photo sent with a user message (round 4, C6; `ai_message_images`, 0070):
+ * the downscaled JPEG the model was shown, base64, kept in the thread.
+ */
+export type ChatImage = {
+  base64Jpeg: string;
+  width: number | null;
+  height: number | null;
+};
+
 export type ChatMessage = {
   id: string;
   role: ChatRole;
@@ -41,6 +51,8 @@ export type ChatMessage = {
   toolCalls?: CoachToolCall[];
   /** Muted cost/usage caption for this reply ("3 tool calls · ~$0.04"). */
   usageCaption?: string;
+  /** Photos he sent with this message (user turns only), in order. */
+  images?: ChatImage[];
 };
 
 /** What the service seam reports back as a reply streams in. */

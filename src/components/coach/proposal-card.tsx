@@ -18,10 +18,11 @@ import type { StoredProposal } from '@/lib/ai/proposals';
  * Coach's one line of why. A removal says what Approve costs, as the chat card
  * does: the summary names the row, this says it does not come back.
  *
- * Once answered, the buttons give way to what happened, in the thread's own
- * words: "Saved to your record", "Declined, not saved", "Expired, not saved",
- * or the refusal itself — a draft whose row moved since it was drawn is
- * refused at the tap and says so.
+ * Once answered, the draft shrinks to ONE line (round 4, C3, 2026-12-11):
+ * "Approved: …", "Declined: …", "Expired: …", or "Not written: …" with the
+ * refusal's reason — a draft whose row moved since it was drawn is refused at
+ * the tap and says so. On Home an answered draft is not drawn at all
+ * (coach-note.tsx); this line in the thread is its record.
  *
  * ## Accent
  *
@@ -32,16 +33,17 @@ import type { StoredProposal } from '@/lib/ai/proposals';
  * colour either: this is workflow state, and the signal palette is biology.
  */
 
-function statusLine(p: StoredProposal): string | null {
+/** An answered draft's one line, or null while it is still open. */
+export function answeredLine(p: StoredProposal): string | null {
   switch (p.status) {
     case 'approved':
-      return 'Saved to your record';
+      return `Approved: ${p.summary}`;
     case 'declined':
-      return 'Declined, not saved';
+      return `Declined: ${p.summary}`;
     case 'expired':
-      return 'Expired, not saved';
+      return `Expired: ${p.summary}`;
     case 'refused':
-      return `Not written: ${p.outcome ?? 'the card no longer matched'}`;
+      return `Not written: ${p.summary}. ${p.outcome ?? 'The card no longer matched.'}`;
     default:
       return null;
   }
@@ -86,44 +88,45 @@ export function ProposalRow({
   onApprove: (id: string) => void;
   onDecline: (id: string) => void;
 }) {
-  const status = statusLine(proposal);
+  const answered = answeredLine(proposal);
   const removing = proposal.snapshot.kind === 'delete';
+  if (answered !== null) {
+    return (
+      <View className="py-2">
+        <Text className="font-mono text-[11px] leading-4 text-ink-muted">{answered}</Text>
+      </View>
+    );
+  }
   return (
     <View className="py-2.5">
       <Text className="font-serif text-[15px] leading-5 text-ink">{proposal.summary}</Text>
       <Text className="mt-1 font-serif text-[12px] leading-5 text-ink-secondary">
         {proposal.reason}
       </Text>
-      {status === null ? (
-        <>
-          {removing || proposal.until ? (
-            <Text className="mt-1 font-mono text-[10px] text-ink-muted">
-              {[
-                removing ? 'Deleted for good on Approve' : null,
-                proposal.until ? `Open until ${proposal.until}` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
-          ) : null}
-          <View className="mt-2 flex-row gap-2">
-            <Action
-              label="Approve"
-              hint={`Approve: ${proposal.summary}`}
-              onPress={() => onApprove(proposal.id)}
-              disabled={busy}
-            />
-            <Action
-              label="Decline"
-              hint={`Decline: ${proposal.summary}`}
-              onPress={() => onDecline(proposal.id)}
-              disabled={busy}
-            />
-          </View>
-        </>
-      ) : (
-        <Text className="mt-1 font-mono text-[10px] text-ink-muted">{status}</Text>
-      )}
+      {removing || proposal.until ? (
+        <Text className="mt-1 font-mono text-[10px] text-ink-muted">
+          {[
+            removing ? 'Deleted for good on Approve' : null,
+            proposal.until ? `Open until ${proposal.until}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </Text>
+      ) : null}
+      <View className="mt-2 flex-row gap-2">
+        <Action
+          label="Approve"
+          hint={`Approve: ${proposal.summary}`}
+          onPress={() => onApprove(proposal.id)}
+          disabled={busy}
+        />
+        <Action
+          label="Decline"
+          hint={`Decline: ${proposal.summary}`}
+          onPress={() => onDecline(proposal.id)}
+          disabled={busy}
+        />
+      </View>
     </View>
   );
 }

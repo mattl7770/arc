@@ -306,6 +306,13 @@ export default function DataScreen() {
       onPress: () => router.push('/wearables'),
     },
     {
+      // Round 4 (C9): the day notes as a journal, with a longer entry box.
+      key: 'journal',
+      label: 'Journal',
+      icon: 'book-outline',
+      onPress: () => router.push('/journal'),
+    },
+    {
       key: 'experiments',
       label: 'Experiments',
       icon: 'beaker-outline',

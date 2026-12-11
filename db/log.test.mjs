@@ -2155,5 +2155,41 @@ console.log('27. quick box: the App Intent and its module are wired into the bui
     : bad('plugin wiring');
 }
 
+console.log('28. The Journal (round 4, C9) — the day notes across days, written as notes');
+{
+  const J = await import('../src/lib/db/repositories/journal.ts');
+  const { listEntriesOn } = await import('../src/lib/db/repositories/logs.ts');
+  const { db } = freshDb();
+  const yesterday = shiftISODate(TODAY, -1);
+  J.writeJournalEntry(db, yesterday, 'Slept badly.\nWoke at 3.') !== null &&
+  J.writeJournalEntry(db, TODAY, '  Good session, knee fine.  ') !== null &&
+  J.writeJournalEntry(db, TODAY, '   ') === null
+    ? ok('an entry writes; blank writes nothing')
+    : bad('write');
+  // A capture that is not a note never appears.
+  logCapture(db, TODAY, 'supplement', 'Creatine · 5 g');
+  const entries = J.listJournal(db);
+  entries.length === 2 &&
+  entries[0].date === TODAY &&
+  entries[0].text === 'Good session, knee fine.' &&
+  entries[1].text === 'Slept badly.\nWoke at 3.' &&
+  /^\d\d:\d\d$/.test(entries[0].time)
+    ? ok('notes only, newest day first, trimmed, line breaks kept')
+    : bad('list', JSON.stringify(entries));
+  const days = J.groupJournal(entries);
+  days.length === 2 && days[0].date === TODAY && days[1].entries.length === 1
+    ? ok('grouped by day')
+    : bad('group', JSON.stringify(days));
+  // The same row is a Log-tab note on its day: the Coach reads it as it reads notes.
+  listEntriesOn(db, TODAY).some((e) => e.note && e.title === 'Good session, knee fine.')
+    ? ok('a journal entry is a Log-tab note on its day (the captures domain reads it)')
+    : bad('not a note');
+  const screen = readFileSync(new URL('../app/journal.tsx', import.meta.url), 'utf8');
+  screen.includes('writeJournalEntry(getDb(), todayISODate(), draft)') &&
+  screen.includes('saveCaptureEdit(getDb(), editing, next)')
+    ? ok('the screen writes today’s note and corrects through the Log tab’s own save')
+    : bad('journal screen wiring');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

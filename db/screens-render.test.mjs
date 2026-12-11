@@ -662,9 +662,18 @@ const db = getDb();
   expect('home (never touched)', firstHome, [
     // The build fact, and the one thing a reader needs to know about it.
     'rides the next app build. Readings already in Apple Health will land then.',
-    // SPARSE: what to log, and the gate as the number the detectors need.
-    'Start with today: weight, what you eat, and any training. Trends need about ten days.',
   ]);
+  // SPARSE: what to log, and the gate as the number the detectors need. Home
+  // no longer prints the rule-made brief (round 4, C5); the Coach still reads
+  // it, so the line is pinned where it is built.
+  {
+    const { generateDailyBrief } = await import('../src/lib/ai/insights.ts');
+    generateDailyBrief(getDb()).includes(
+      'Start with today: weight, what you eat, and any training. Trends need about ten days.'
+    )
+      ? ok('the day-one brief (read by the Coach) names what to log and the ten-day gate')
+      : bad('day-one brief', generateDailyBrief(getDb()));
+  }
   refute('home (never touched)', firstHome, [
     'is safe there and will land here once it does',
     'a few days of anything at all',
@@ -10030,10 +10039,10 @@ console.log('\n43. Coach proposals and the model-voiced brief — Home’s Coach
   const noop = () => {};
   const now = new Date();
 
-  // Nothing drafted, no brief: no Coach card, and the deterministic brief stands.
+  // Nothing drafted, no brief: no Coach card, and (round 4, C5) no rule-made
+  // brief standing in for it either.
   const quiet = render('home (no pass output)', HomeScreen);
-  expect('home (no pass output)', quiet, ['Coach Brief']);
-  refute('home (no pass output)', quiet, ['For your approval', 'Coach · today']);
+  refute('home (no pass output)', quiet, ['Coach Brief', 'For your approval', 'Coach · today']);
 
   // A pass's output, stored as the pass stores it: a brief and one draft.
   const parsed = parsePassLines(
@@ -10045,6 +10054,7 @@ console.log('\n43. Coach proposals and the model-voiced brief — Home’s Coach
   const shownSummary = kept.summary.replace(/"/g, '&quot;');
   P.saveBrief(db, ['Recovery is the thing today: sleep ran short again.', 'Keep the session easy.'], now);
   const home = render('home (brief + a draft)', HomeScreen);
+  // Round 4 (C5): one line, what waits on him, and the rest behind More.
   expect('home (brief + a draft)', home, [
     'Coach · today',
     'Recovery is the thing today: sleep ran short again.',
@@ -10053,8 +10063,9 @@ console.log('\n43. Coach proposals and the model-voiced brief — Home’s Coach
     'Bed has drifted past 23:00 three nights running.',
     `aria-label="Approve: ${shownSummary}"`,
     '>Decline<',
+    'Show more from the Coach',
   ]);
-  refute('home (brief + a draft)', home, ['Coach Brief', 'PROPOSE', 'BRIEF']);
+  refute('home (brief + a draft)', home, ['Coach Brief', 'PROPOSE', 'BRIEF', 'Keep the session easy.']);
 
   // The card on its own: every state a draft can be in, and a removal's cost.
   const base = { ...kept, messageId: null };
@@ -10073,14 +10084,20 @@ console.log('\n43. Coach proposals and the model-voiced brief — Home’s Coach
     onApprove: noop,
     onDecline: noop,
   });
+  // Round 4 (C3): an answered draft leaves Home at once; only the pending
+  // one is drawn, and its record lives in the thread.
   expect('coach card (all states)', states, [
     'Coach noticed',
     'Dismiss the Coach',
     'Deleted for good on Approve · Open until 14:00',
+  ]);
+  refute('coach card (all states)', states, [
+    'Approved one',
+    'Declined one',
+    'Expired one',
+    'Moved one',
     'Saved to your record',
-    'Declined, not saved',
-    'Expired, not saved',
-    'Not written: the card said x, it now reads y. Nothing written.',
+    'Not written:',
   ]);
   // Exactly one pending row, so exactly one Approve.
   (states.match(/>Approve</g) ?? []).length === 1
@@ -10092,7 +10109,30 @@ console.log('\n43. Coach proposals and the model-voiced brief — Home’s Coach
     brief: ['One line.'],
   });
   expect('coach card (brief only)', briefOnly, ['Coach · today', 'One line.']);
-  refute('coach card (brief only)', briefOnly, ['Dismiss the Coach', 'For your approval']);
+  refute('coach card (brief only)', briefOnly, [
+    'Dismiss the Coach',
+    'For your approval',
+    'Show more from the Coach',
+  ]);
+  // A note leads, and the whole brief folds behind More.
+  const noteAndBrief = render('coach card (note + brief)', CoachNote, {}, {
+    message: 'Protein is the gap today.',
+    onDismiss: noop,
+    brief: ['Sleep ran short.', 'Keep it easy.'],
+  });
+  expect('coach card (note + brief)', noteAndBrief, ['Protein is the gap today.', '>More<']);
+  refute('coach card (note + brief)', noteAndBrief, ['Sleep ran short.', 'Keep it easy.']);
+  // Only answered drafts: nothing waits, so nothing is drawn for them.
+  const answeredOnly = render('coach card (answered only)', CoachNote, {}, {
+    message: null,
+    onDismiss: noop,
+    brief: ['Line.'],
+    proposals: [{ ...base, id: 'x', summary: 'Done already', status: 'approved' }],
+    busyId: null,
+    onApprove: noop,
+    onDecline: noop,
+  });
+  refute('coach card (answered only)', answeredOnly, ['For your approval', 'Done already']);
 
   // The thread record: a ruled plate, no accent, no signal colour.
   const record = render('thread record', ProposalRecord, {}, {
@@ -10101,7 +10141,9 @@ console.log('\n43. Coach proposals and the model-voiced brief — Home’s Coach
     onApprove: noop,
     onDecline: noop,
   });
-  expect('thread record', record, ['Drafted by the Coach', '1 to answer', shownSummary, 'Declined, not saved']);
+  // Round 4 (C3): an answered draft shrinks to one line in the thread.
+  expect('thread record', record, ['Drafted by the Coach', '1 to answer', shownSummary, 'Declined: Second']);
+  refute('thread record', record, ['Declined, not saved']);
   refute('thread record', record, ['pine', 'signal-']);
   const busy = render('thread record (a tap in flight)', ProposalRecord, {}, {
     proposals: [{ ...base, id: 'r1' }],
@@ -10119,15 +10161,16 @@ console.log('\n43. Coach proposals and the model-voiced brief — Home’s Coach
   coachSrc.includes('drafts.all.filter((p) => p.messageId === message.id)') &&
   coachSrc.includes('splitProposalRecord(message.content)') &&
   coachSrc.includes('<ProposalRecord') &&
-  homeSrc.includes('{coach.brief ? null : (') &&
+  !homeSrc.includes('CoachBrief') &&
+  !homeSrc.includes('useDailyBrief') &&
   homeSrc.includes('const coach = useCoachProposals(mission.reload);')
-    ? ok('the thread draws each pass row’s drafts under it; Home hides the deterministic brief only behind a model one')
+    ? ok('the thread draws each pass row’s drafts under it; Home draws no rule-made brief (round 4, C5)')
     : bad('proposal wiring');
 
   db.run(
     "UPDATE users SET preferences = json_remove(preferences, '$.coachProposals', '$.coachBrief')"
   );
-  expect('home (cleared)', render('home (cleared)', HomeScreen), ['Coach Brief']);
+  refute('home (cleared)', render('home (cleared)', HomeScreen), ['Coach Brief', 'Coach · today']);
 }
 
 console.log('\n44. Track 0 (2026-10-21) — Coach usage, the new models, and a parked estimate');
@@ -10728,6 +10771,7 @@ console.log('\n48. The weekly review (2026-10-21) — Home’s “Your week”, 
   });
   const shownSummary = decision.summary.replace(/"/g, '&quot;');
 
+  // No brief and no note: the week has no line to fold behind, so it shows open.
   const home = render('home (your week)', HomeScreen);
   expect('home (your week)', home, [
     'Coach · your week',
@@ -10952,6 +10996,35 @@ console.log('\n50. The usage level (2026-10-21) — Lean / Standard / Generous a
 
   uninstall();
   db.run("UPDATE users SET preferences = json_remove(preferences, '$.usagePolicy')");
+}
+
+console.log('\n51. Round 4 — the Journal (C9), Data’s new row');
+{
+  const { default: JournalScreen } = await import('../app/journal.tsx');
+  const J = await import('../src/lib/db/repositories/journal.ts');
+  const empty = render('journal (empty)', JournalScreen);
+  expect('journal (empty)', empty, ['Journal', 'Write about today', 'No entries yet.', 'Save the entry']);
+  const id = J.writeJournalEntry(db, todayISODate(), 'Long walk, felt clear.');
+  const one = render('journal (one entry)', JournalScreen);
+  expect('journal (one entry)', one, ['Long walk, felt clear.', '1 entry']);
+  refute('journal (one entry)', one, ['No entries yet.', 'signal-']);
+  expect('data tab (journal row)', render('data tab (journal row)', DataScreen), ['Journal']);
+  db.run('DELETE FROM log_entries WHERE id = ?', [id]);
+
+  // C6 / C7: the composer's photo button, and the mic in the send slot while
+  // the field is empty. Neither takes the accent.
+  const { ChatInput } = await import('../src/components/coach/chat-input.tsx');
+  const composer = render('chat input (empty)', ChatInput, {}, { onSend: () => {} });
+  expect('chat input (empty)', composer, ['Add a photo', 'Dictate a message']);
+  refute('chat input (empty)', composer, ['aria-label="Send"', 'bg-pine']);
+  const seeded = render('chat input (text)', ChatInput, {}, { onSend: () => {}, initialText: 'hi' });
+  expect('chat input (text)', seeded, ['aria-label="Send"']);
+  refute('chat input (text)', seeded, ['Dictate a message']);
+  // The Log box's mic is live dictation now, not the stub line.
+  const { CommandField } = await import('../src/components/log/command-field.tsx');
+  const field = render('command field', CommandField, {}, { onLogged: () => {} });
+  expect('command field', field, ['Dictate an entry']);
+  refute('command field', field, ['Voice capture arrives']);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

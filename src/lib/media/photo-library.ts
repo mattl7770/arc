@@ -63,6 +63,17 @@ type PickerModule = {
   }>;
 };
 
+/**
+ * The CAMERA half of the same picker (round 4, C6: the Coach composer's
+ * camera). Optional on the type because the shape check in
+ * {@link loadImagePicker} only ever required the library; a binary whose
+ * picker lacks these says so instead of crashing.
+ */
+type PickerCameraModule = {
+  launchCameraAsync?: PickerModule['launchImageLibraryAsync'];
+  requestCameraPermissionsAsync?: () => Promise<{ granted?: boolean }>;
+};
+
 type ManipulatorModule = {
   manipulateAsync: (
     uri: string,
@@ -442,6 +453,49 @@ export async function pickPhotoBase64(opts: DownscaleOptions = {}): Promise<Pick
     }
     // The fallback carries no dimensions, so a meal photo stored from it draws
     // in the fixed frame rather than at a fabricated aspect.
+    if (asset.base64) {
+      return { kind: 'photo', base64Jpeg: asset.base64, width: null, height: null };
+    }
+    return { kind: 'failed' };
+  } catch {
+    return { kind: 'failed' };
+  }
+}
+
+/**
+ * Take ONE photo with the system camera and return it downscaled, as
+ * {@link pickPhotoBase64} does for the library. The system camera UI
+ * (`launchCameraAsync`), not ARC's own viewfinder: a chat photo needs no
+ * barcode reading, and the system sheet is the one he already knows.
+ *
+ * Asks for camera access first (the picker does not ask on its own). A
+ * refusal is `denied`, which the caller says in words. Never throws.
+ */
+export async function takePhotoBase64(
+  opts: DownscaleOptions = {}
+): Promise<PickedPhoto | { kind: 'denied' }> {
+  const picker = loadImagePicker() as (PickerModule & PickerCameraModule) | null;
+  if (!picker || typeof picker.launchCameraAsync !== 'function') return { kind: 'unavailable' };
+  try {
+    if (typeof picker.requestCameraPermissionsAsync === 'function') {
+      const permission = await picker.requestCameraPermissionsAsync();
+      if (!permission?.granted) return { kind: 'denied' };
+    }
+    const result = await picker.launchCameraAsync({
+      mediaTypes: 'images',
+      quality: 1,
+      base64: true,
+    });
+    if (result.canceled) return { kind: 'canceled' };
+    const asset = result.assets?.[0];
+    if (!asset) return { kind: 'canceled' };
+    if (asset.uri) {
+      const shrunk = await downscaleJpeg(asset.uri, {
+        source: { width: asset.width ?? null, height: asset.height ?? null },
+        ...opts,
+      });
+      if (shrunk) return { kind: 'photo', ...shrunk };
+    }
     if (asset.base64) {
       return { kind: 'photo', base64Jpeg: asset.base64, width: null, height: null };
     }

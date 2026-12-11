@@ -214,3 +214,9 @@ Every "now" here is the **local** clock measured against the **logical** day (`s
 **The design firewall is unchanged.** These are signal colours on a biological reading; the pillar takes `signal-*` exactly as it did, and the Eat tab's own bars (C6) take the accent. Nothing in this change touches the strip's drawing.
 
 **Device-only:** the note is now up to three clauses and can run to two wrapped lines at 11px serif under a four-cell strip — the one thing typecheck and the headless tests cannot judge.
+
+## The Coach card, round 4 (C3, C5, 2026-12-11)
+
+The Coach block is **one line plus what waits on him**. The line is the pass's note when there is one, else the first line of the model's brief. Pending drafts show under it with Approve/Decline (today's under "For your approval", the weekly review's under "Decisions for the week ahead") and are never folded. The rest of the brief and "Your week" fold behind **More** (open from the start only when there is no line to lead with). An answered draft leaves Home at once; its one-line record stays in the thread.
+
+The **rule-made fallback brief is gone from Home** (`coach-brief.tsx` and `use-daily-brief.ts` deleted). `generateDailyBrief` stays: the Coach's turn context and `get_today_snapshot` read it. On a day the pass said nothing, Home says nothing from the Coach.

@@ -527,6 +527,9 @@ export default function RootLayout() {
               stored one row per capture (src/lib/db/repositories/water.ts),
               which is what makes editing a past entry expressible at all. */}
           <Stack.Screen name="water" />
+          {/* The Journal (round 4, C9): the day notes across days, behind
+              Data's index. Its entries are Log-tab notes. */}
+          <Stack.Screen name="journal" />
           {/* Protocols became a sub-app root on 2026-08-25 — Home's mission
               area links straight to it, and Data keeps its row. The only source
               of the daily mission had been three taps inside a foldable
