@@ -11,14 +11,11 @@ import { useUnitPreferences } from '@/hooks/use-unit-preferences';
 import { getDb } from '@/lib/db/client';
 import { todayISODate } from '@/lib/db/date';
 import { logNote } from '@/lib/db/repositories/logs';
-import { recordScreenTime } from '@/lib/db/repositories/screen-time';
 import { logMetricCapture, removeLogCapture } from '@/lib/health/publish';
 import { inSentence } from '@/lib/log/capture-undo';
 import { formatMeasured, metricByKey, resolveDisplay } from '@/lib/log/metrics';
 import { quickLineAction } from '@/lib/log/quick-line';
 import { isMealEstimationAvailable } from '@/lib/nutrition/estimate';
-import { filedDayWords, formatHm } from '@/lib/screen-time/entry';
-import { noteTypedScreenTime } from '@/lib/screen-time/receipt-store';
 
 /** What the box says back; a filed metric also carries what its Undo removes. */
 type Receipt = { said: string; undo?: { feedId: string; label: string } };
@@ -35,7 +32,7 @@ type Receipt = { said: string; undo?: { feedId: string; label: string } };
  * on the side of the phone.
  *
  * What a line does is `quickLineAction` (src/lib/log/quick-line.ts):
- *   - a metric ("weight 178", "16 oz water", "st 200") files exactly as the Log
+ *   - a metric ("weight 178", "16 oz water") files exactly as the Log
  *     tab files it, under the LOGICAL day, and says what it filed. Only a line
  *     that is NOTHING BUT the measurement is one: "oatmeal with 8 oz water" is
  *     food (2026-10-21);
@@ -74,7 +71,7 @@ export default function QuickLogScreen() {
 
   const send = () => {
     const now = new Date();
-    const action = quickLineAction(text, units, now);
+    const action = quickLineAction(text, units);
     if (action.kind === 'empty') return;
     if (action.kind === 'food' && isMealEstimationAvailable()) {
       router.replace({ pathname: '/meal-estimate', params: { describe: action.description } });
@@ -83,14 +80,7 @@ export default function QuickLogScreen() {
     const db = getDb();
     const date = todayISODate(now);
     try {
-      if (action.kind === 'screen_time') {
-        const write = recordScreenTime(db, action.date, action.minutes, 'typed');
-        // The Log tab's receipt row reports it too, with its Undo.
-        noteTypedScreenTime(write.id);
-        setReceipt({
-          said: `Screen time ${formatHm(action.minutes)} filed to ${filedDayWords(action.date, date)}.`,
-        });
-      } else if (action.kind === 'metric') {
+      if (action.kind === 'metric') {
         const feedId = logMetricCapture(db, date, action.metric, action.canonical);
         const metric = metricByKey(action.metric);
         const label = metric

@@ -16,7 +16,6 @@ import { isAccumulatingMetric } from '@/lib/health/accumulating';
 import { GARMIN_API_METRICS } from '@/lib/garmin/mapping';
 import { SAMPLE_METRICS, STATISTIC_METRICS } from '@/lib/health/mapping';
 import { metricByKey, resolveDisplay, type MetricKey } from '@/lib/log/metrics';
-import { SCREEN_TIME_METRIC } from '@/lib/screen-time/entry';
 import type { UnitPreferences } from '@/lib/user/types';
 
 import {
@@ -189,20 +188,6 @@ const DECLARED_WEARABLE_METRICS: readonly WearableMetricSpec[] = [
     decimals: 0,
     display: 'volume',
   },
-  {
-    // The day's total off Settings › Screen Time, typed on Log or sent by a
-    // Shortcut (docs/screen-time.md). ONE row per day by construction
-    // (repositories/screen-time.ts replaces), so arbitration has nothing to
-    // pick between. Declared rather than left to discovery so the label says
-    // what the number is — self-reported, from another app's screen — and
-    // `hm` carries "3h 20m" instead of an inferred bare minute count.
-    metricType: SCREEN_TIME_METRIC,
-    label: 'Screen time (daily total, self-reported)',
-    canonicalUnit: 'min',
-    agg: 'arbitrated',
-    decimals: 0,
-    isDuration: true,
-  },
 ];
 
 /** Layer 2: declared ∪ whatever the table actually holds today. */
@@ -257,8 +242,6 @@ export const METRIC_ALIASES: Record<string, string> = {
   heart_rate_variability: 'hrv',
   resting_heart_rate: 'rhr',
   respiration: 'respiratory_rate',
-  screen_time: SCREEN_TIME_METRIC,
-  screentime: SCREEN_TIME_METRIC,
 };
 
 /** Body metrics keep their own path — they live in body_metrics, not wearables. */

@@ -7,15 +7,10 @@ import { palette } from '@/constants/theme';
 import { getDb } from '@/lib/db/client';
 import { todayISODate } from '@/lib/db/date';
 import { logNote } from '@/lib/db/repositories/logs';
-import { recordScreenTime } from '@/lib/db/repositories/screen-time';
 import { logMetricCapture } from '@/lib/health/publish';
 import { isLoggableCanonical, metricByKey } from '@/lib/log/metrics';
 import { isWholeMetricLine, parseCommand } from '@/lib/log/parse';
-import { screenTimeFiling } from '@/lib/screen-time/entry';
-import { noteTypedScreenTime } from '@/lib/screen-time/receipt-store';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
-
-import { ScreenTimeReceipt } from './screen-time-receipt';
 
 /**
  * The Log tab hero (direction A, "Open Line"): a recessed "Log anything…" field
@@ -35,11 +30,8 @@ import { ScreenTimeReceipt } from './screen-time-receipt';
  * This button is the whole accent budget for the Log screen — the quick-add
  * tiles and the symptom row are deliberately neutral.
  *
- * **Screen time** (2026-09-25) parses here too — `screen 3h20`, `st 200` — and
- * is the one capture that does not go through `logMetricCapture`: it is filed
- * to the day the noon rule picks (usually yesterday) and replaces that day's
- * number, so it writes through `recordScreenTime` and reports itself in the
- * receipt row at the foot of this well (screen-time-receipt.tsx).
+ * Screen time parsed here from 2026-09-25 until it was removed (round 4 K2,
+ * docs/screen-time.md); "screen 3h20" is now a note like any other line.
  */
 export function CommandField({ onLogged }: { onLogged: () => void }) {
   const [text, setText] = useState('');
@@ -61,19 +53,8 @@ export function CommandField({ onLogged }: { onLogged: () => void }) {
     const result = parseCommand(trimmed, units);
     try {
       const metric = result.kind === 'metric' ? metricByKey(result.metric) : undefined;
-      // One number per day, filed to the day the user named or, if none, by
-      // the noon rule (`screenTimeFiling`, tested at 09:00 and 13:00) — and
-      // reported with an Undo by ScreenTimeReceipt below, because that day is
-      // usually not the one the feed shows.
-      const filing = screenTimeFiling(result, new Date());
-      if (filing) {
-        const write = recordScreenTime(db, filing.date, filing.minutes, 'typed');
-        noteTypedScreenTime(write.id);
-      } else if (
+      if (
         result.kind === 'metric' &&
-        // Never screen time: through here it would land on TODAY, every
-        // morning. Out of range, it falls to the note below.
-        result.metric !== 'screen_time' &&
         metric &&
         // The measurement must be the whole line (2026-10-21): "felt rough,
         // resting 10 min after the walk" binds "resting 10", but it is a note,
@@ -156,10 +137,6 @@ export function CommandField({ onLogged }: { onLogged: () => void }) {
           )}
         </Text>
       </View>
-
-      {/* Screen time's receipt — a ruled row of this well, drawn only after a
-          number was filed (here, on the keypad, or by a Shortcut). */}
-      <ScreenTimeReceipt onChanged={onLogged} />
     </Block>
   );
 }

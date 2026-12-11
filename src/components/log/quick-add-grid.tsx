@@ -21,22 +21,17 @@ import {
 import { WATER_QUICK_AMOUNTS } from '@/lib/log/water-amounts';
 
 /**
- * Quick add — four door tiles (Supplement, Weight, Therapy, Screen time) and,
- * on its own ruled row, **the water vessels**. Weight and Screen time are
- * numbers so they go to the metric keypad; Supplement and Therapy open the
- * capture sheet (app/capture.tsx). The vessels open nothing at all: each one
- * logs.
+ * Quick add — three door tiles (Supplement, Weight, Therapy) and, on its own
+ * ruled row, **the water vessels**. Weight is a number so it goes to the metric
+ * keypad; Supplement and Therapy open the capture sheet (app/capture.tsx). The
+ * vessels open nothing at all: each one logs.
  *
- * ## Screen time is a door (2026-09-25)
+ * ## Screen time was a door (2026-09-25 to 2026-12-11)
  *
- * The plan the owner chose (docs/spikes/screen-time.md, route (a)) is "a
- * Screen time tile in Log". Without one the only routes to the number were a
- * grammar he would have to be told (`screen 3h20`, `st 200`), the eighth chip
- * of the keypad's scroller, and rows on Data and in Settings. It opens the
- * keypad on its own chip, like Weight, so the grid stays one kind of thing —
- * every tile a door to a capture — and a fourth door squares the grid: the
- * spanning tile below goes back to being the rule for an odd count, not the
- * layout.
+ * A fourth door opened the keypad on a Screen time chip. Screen time was
+ * removed in round 4 (K2, docs/screen-time.md): the owner wanted it only if it
+ * could be automatic, and Apple offers no automatic route the Coach can read.
+ * Three doors is an odd count again, so the last spans the plate.
  *
  * ## The two gateway tiles are gone (owner, 2026-08-12)
  *
@@ -201,8 +196,8 @@ const TILE =
 
 /**
  * The same tile, spanning the plate — what the LAST door takes when the doors
- * are an odd number, as they were from 2026-09-21 until Screen time made them
- * four (2026-09-25). Kept, and derived from the count, for the next odd one.
+ * are an odd number: from 2026-09-21 to 2026-09-25, and again since Screen
+ * time was removed (2026-12-11). Derived from the count.
  *
  * An odd tile has two obvious endings and both are faults named on {@link TILE}:
  * a three-wide row, which truncates "Supplement", or a half-width tile with two
@@ -252,14 +247,6 @@ const DOORS: Door[] = [
     label: 'Therapy',
     icon: 'thermometer-outline',
     href: { pathname: '/capture', params: { type: 'therapy' } },
-  },
-  {
-    // The day's total off Settings › Screen Time — the keypad on its chip,
-    // which files to yesterday before noon and says so (docs/screen-time.md).
-    key: 'screen_time',
-    label: 'Screen time',
-    icon: 'phone-portrait-outline',
-    href: { pathname: '/metric-entry', params: { metric: 'screen_time' } },
   },
 ];
 

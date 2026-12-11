@@ -566,8 +566,8 @@ weight), a figure out of range, a severity outside 1–10 and empty words refuse
 editor's own words. The row's values carry the editable fields in the unit the line prints, so a row
 corrected on the Log tab while the card is open refuses by value, and a unit changed under the card
 refuses by the redrawn line: 170 no longer means pounds. A declined card writes nothing. Screen time
-is not a capture (the feed never listed it, and now `getCapture` does not find it either): it is
-corrected where it is typed.
+was not a capture (the feed never listed it, and `getCapture` does not find it either); since round 4
+(K2, 2026-12-11) it is removed altogether, and its old rows are left unread (`docs/screen-time.md`).
 
 **The ceilings did not move, and the prompt shrank.** Schema **9,103 → 9,107** of 9,250: `captures`
 joins `edit_record`'s enum (+4). The three fields cost 0. Prompt **3,644 → 3,626**: the CANNOT line

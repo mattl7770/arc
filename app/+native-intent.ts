@@ -13,6 +13,11 @@ import { isQuickLink, requestQuickLaunch } from '@/lib/log/quick-launch';
  * stays on the current path" — routing it on arrival would land a cold, locked
  * start on expo-router's own `__root` stack (src/lib/notifications/taps.ts).
  *
+ * `arc://log/screen-time?…` (a Shortcut's screen-time link) went to a screen
+ * that was removed with screen time (round 4 K2, docs/screen-time.md). An old
+ * automation that still opens it gets null too: the app opens where it was and
+ * nothing is written, rather than a not-found screen.
+ *
  * Pinned in db/recipe-import.test.mjs and db/log.test.mjs.
  */
 export function redirectSystemPath({ path }: { path: string; initial: boolean }): string | null {
@@ -20,5 +25,6 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
     requestQuickLaunch();
     return null;
   }
+  if (/(^|\/)log\/screen-time(\?|$)/.test(path.replace(/^[a-z]+:\/\//i, '/'))) return null;
   return path.includes('expo-sharing') ? '/recipe-import' : path;
 }

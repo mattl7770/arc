@@ -1,4 +1,32 @@
-# Screen time: what was built, and the Shortcut setup
+# Screen time: removed (2026-12-11)
+
+**Removed in round 4 (item K2), on `claude/r4-connections`. No migration.** Built 2026-09-25 (below, kept as the record); never used on the phone.
+
+## Why
+
+The owner's answer (2026-12-11): screen time is only worth having if it arrives on its own. It cannot. Apple offers no automatic route whose number the Coach may read: the Screen Time API (Family Controls / DeviceActivity) keeps its data inside Apple's own extensions and its licence forbids sending it off the device or to a model (spike §2.1), and a Shortcuts automation has to be set up by hand and may not even return a daily total (§6 below was never run). What was left was a number typed every morning, which he does not want.
+
+## What went
+
+- **Entry surfaces:** the Log tab's Quick add door (three doors again, the last spanning), the metric keypad's Screen time chip with its `h` key and Yesterday / Today chips, the command field's and the quick-log box's grammar (`screen 3h20`, `st 200`, and the rest: they are ordinary notes or food lines now), and the Log tab's receipt with its Undo.
+- **The link:** `app/log/screen-time.tsx` and its route. An old Shortcut that still opens `arc://log/screen-time?…` is swallowed by `app/+native-intent.ts` (null: the app opens where it was, nothing is written, no not-found screen).
+- **The record surfaces:** Data › Trends › Screen time (Trends is six rows again) and Settings › Screen time (`app/settings-screen-time.tsx`).
+- **The Coach:** the per-turn line, `get_today_snapshot`'s `screenTime`, `get_metric_series('screen_time')` and its aliases, and the accumulating-list entry. No tool schema or description had mentioned it, so the cached prefix does not move.
+- **Code:** `src/lib/screen-time/` (entry.ts, receipt-store.ts), `src/lib/db/repositories/screen-time.ts`, `src/components/log/screen-time-receipt.tsx`.
+
+## What stays
+
+- **The rows.** Any `wearable_data` row with `metric_type = 'screen_time_min'` stays where it is, untouched, and rides the backup and the export like everything else. Nothing reads it: `RETIRED_SCREEN_TIME_METRIC` (`src/lib/log/metrics.ts`) keeps it out of the Log feed, out of `getCapture`, and out of the Coach's metric discovery (`wearableMetricInventory`, `src/lib/ai/series.ts`), so it is never offered as an inferred metric nor read as an Apple Health sync.
+- The `health_sync_state` key `screen_time` (the Shortcuts record), if it exists, likewise.
+- `docs/spikes/screen-time.md`, the research.
+
+Tests: `db/log.test.mjs` §13 (no grammar, no metric, the link swallowed, the modules gone, an old row kept and out of the feed), `db/coach-tools.test.mjs` §48, `db/turn-context.test.mjs` ST, `db/insights.test.mjs` §26, `db/screens-render.test.mjs` §29.
+
+**Revisit if** Apple opens a route whose daily total an app may read and send to a model, or the owner's Shortcuts check (§6) returns a total and he wants the automation after all. The build below is in git history (before `claude/r4-connections`).
+
+---
+
+# The record: what was built on 2026-09-25
 
 **Built:** 2026-09-25, on `claude/fb-screentime`. **No migration.** Headless-verified only; nothing here has been on the phone, and it reaches the phone only in the next EAS/TestFlight build (ARC has no OTA).
 **The plan it follows:** `docs/spikes/screen-time.md`, read with its checker's corrections.
@@ -6,7 +34,6 @@
 
 ARC never calls a Screen Time API. The number comes from the owner's own reading of Settings › Screen Time, typed or sent by a Shortcut, so the licence limit on Family Controls data (DPLA §3.3.3(P), spike §2.1) does not reach it and the Coach may read it.
 
----
 
 ## 1. Where the number lives
 
