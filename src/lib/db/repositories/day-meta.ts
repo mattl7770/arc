@@ -16,8 +16,13 @@
  *      `excusesSkips` machinery — and **without setting a mode**. ARC cannot
  *      tell a flight from a Settings change, and Travel mode reshapes the plan
  *      and the Coach's tone, which is the user's decision to make.
- *   3. **The nutrition verdict goes quiet** on it ({@link isTimezoneChangedDay}
- *      is the predicate readiness.ts reads; C7 owns the verdict itself).
+ *   3. **The nutrition verdict goes quiet** on it ({@link isPacingWithheldDay}
+ *      is the predicate readiness.ts reads; C7 owns the verdict itself). Since
+ *      round 4 (T2) that is the ARRIVAL day only.
+ *
+ * Round 4 adds a floor (T3): a change of under three hours is noted only. The
+ * row is still written and the record and Home still say so; nothing excuses,
+ * excludes or withholds because of it, and it opens no trip.
  *
  * The **second pass** (2026-09-19, migration 0060, docs/spikes/timezone-handling-
  * intelligent.md) changes none of that and adds the one thing D4 could not see:
@@ -40,9 +45,11 @@ import {
   formatDayLength,
   formatOffsetChange,
   isPlausibleOffset,
+  NOTED_ONLY_SHIFT_MIN,
   offsetEastMinutes,
   zoneProbe,
 } from '@/lib/timezone/classify';
+import { arrivesAtAnyHome } from '@/lib/timezone/homes';
 import {
   NO_OFFSET_HISTORY,
   offsetAt,
@@ -51,7 +58,15 @@ import {
 } from '@/lib/timezone/offset-history';
 import { deriveTrips, tripOn, type Trip } from '@/lib/timezone/trips';
 
-import { getTimezoneCursor, setTimezoneCursor } from './user';
+import { getTimezoneCursor, getTimezoneHomes, setTimezoneCursor } from './user';
+
+/**
+ * The SQL form of `isActionableShift` (classify.ts, round 4 T3): a change of
+ * under three hours is noted only, so every reader that ACTS on a change (the
+ * excused rows, the baselines, withheld pacing) filters it out with this. The
+ * record's own lines (`timezoneNotesIn`, `timezoneHomeLine`) do not.
+ */
+const ACTIONABLE = `abs(to_offset_min - from_offset_min) >= ${NOTED_ONLY_SHIFT_MIN}`;
 
 export type TimezoneChangeRow = {
   id: string;
@@ -166,18 +181,40 @@ export function observeTimezone(db: Database, now: Date = new Date()): TimezoneC
 }
 
 /**
- * **The predicate.** Did the device's timezone change on this day?
+ * **The predicate.** Did the device's timezone change on this day, by enough to
+ * matter (three hours or more, round 4 T3)?
  *
- * This is the seam C7 named for the nutrition verdict, and the same answer
- * readiness's baselines and the mission ledger read. A day is marked if it is
- * either side of a change's seam — the day the change left or the day it
- * arrived in (they are the same day unless the change crossed the boundary).
+ * The same answer readiness's baselines and the mission ledger read. A day is
+ * marked if it is either side of a change's seam — the day the change left or
+ * the day it arrived in (they are the same day unless the change crossed the
+ * boundary). Pacing asks a narrower question: {@link isPacingWithheldDay}.
  */
 export function isTimezoneChangedDay(db: Database, date: string): boolean {
   const row = db.get<{ one: number }>(
     `SELECT 1 AS one FROM timezone_changes
-      WHERE from_local_date = ? OR to_local_date = ? LIMIT 1`,
+      WHERE (from_local_date = ? OR to_local_date = ?) AND ${ACTIONABLE} LIMIT 1`,
     [date, date]
+  );
+  return row !== undefined;
+}
+
+/**
+ * **Is the intake pace withheld on this day?** Only on the day being lived when
+ * the change happened, its `to_local_date` (round 4 T2), and only for a shift of
+ * three hours or more (T3).
+ *
+ * When a change crosses the day boundary it marks two days, and before T2 both
+ * lost their pace. The earlier one is the day that was left: by the time the
+ * phone sees the new zone that day is over, its meals were eaten on its own
+ * clock, and there is nothing left to pace. The later one is the day he is now
+ * living with the wrong number of hours in it, which is the day the verdict
+ * would misjudge. This is what the Eat bars, the intake-by-hour panel and Home's
+ * nutrition pillar read.
+ */
+export function isPacingWithheldDay(db: Database, date: string): boolean {
+  const row = db.get<{ one: number }>(
+    `SELECT 1 AS one FROM timezone_changes WHERE to_local_date = ? AND ${ACTIONABLE} LIMIT 1`,
+    [date]
   );
   return row !== undefined;
 }
@@ -200,7 +237,8 @@ export function timezoneChangesOn(db: Database, date: string): TimezoneChangeRow
 }
 
 /**
- * Every marked day in the inclusive window `from … to`, as a set.
+ * Every marked day in the inclusive window `from … to`, as a set — marked by a
+ * change of three hours or more (T3); a smaller one is only noted.
  *
  * The bulk form of {@link isTimezoneChangedDay}, and the one every window
  * consumer should use: readiness asks about 31 days and the mission ledger about
@@ -212,8 +250,9 @@ export function timezoneChangedDaysIn(db: Database, from: string, to: string): S
   if (to < from) return days;
   for (const row of db.all<{ from_local_date: string; to_local_date: string }>(
     `SELECT from_local_date, to_local_date FROM timezone_changes
-      WHERE (from_local_date >= ? AND from_local_date <= ?)
-         OR (to_local_date   >= ? AND to_local_date   <= ?)`,
+      WHERE ((from_local_date >= ? AND from_local_date <= ?)
+          OR (to_local_date   >= ? AND to_local_date   <= ?))
+        AND ${ACTIONABLE}`,
     [from, to, from, to]
   )) {
     // A change that straddles the window edge marks only the day inside it.
@@ -364,7 +403,13 @@ export function allTrips(db: Database, today: string = todayISODate()): Trip[] {
     rows,
     travelWindows: windows.map((w) => ({ start: w.start_date, end: w.end_date })),
     today,
+    homes: getTimezoneHomes(db),
   });
+}
+
+/** Did this change land at one of the homes named in Settings (round 4 T4)? */
+export function arrivedAtHome(db: Database, row: TimezoneChangeRow): boolean {
+  return arrivesAtAnyHome(row, getTimezoneHomes(db));
 }
 
 /** The trips that put at least one away day inside the inclusive window. */

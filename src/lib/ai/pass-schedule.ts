@@ -33,6 +33,7 @@ import { timezoneChangesOn } from '@/lib/db/repositories/day-meta';
 import { dueScreenings, upcomingAppointments } from '@/lib/db/repositories/screenings';
 import { getOrCreateUser } from '@/lib/db/repositories/user';
 import { clockOf, inQuietHours } from '@/lib/notifications/nudge-plan';
+import { isActionableShift } from '@/lib/timezone/classify';
 
 import { computeFindings } from './findings';
 import { computeInsights } from './insights';
@@ -226,11 +227,15 @@ export const PASS_SIGNAL_SOURCES: PassSignalSource[] = [
   {
     name: 'timezone landing',
     waitsOutQuietHours: false,
+    // A shift under three hours is noted only (round 4 T3): it does not wake
+    // the Coach. The state block still carries it on the next turn.
     signals: (db, now) =>
-      timezoneChangesOn(db, todayISODate(now)).map((row) => ({
-        id: `timezone-changed:${row.id}`,
-        label: "the phone's timezone changed today",
-      })),
+      timezoneChangesOn(db, todayISODate(now))
+        .filter((row) => isActionableShift(row.from_offset_min, row.to_offset_min))
+        .map((row) => ({
+          id: `timezone-changed:${row.id}`,
+          label: "the phone's timezone changed today",
+        })),
   },
   {
     name: 'lab import',

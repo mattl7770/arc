@@ -191,6 +191,14 @@ const ZONE_COUNTRY: Record<string, string> = {
   'Indian/Mauritius': 'MU',
 };
 
+/**
+ * The named zones above, for the home picker in Settings (round 4 T4). Only
+ * real `Area/City` ids; the legacy single-word aliases are left out.
+ */
+export const LISTED_TIME_ZONES: readonly string[] = Object.keys(ZONE_COUNTRY).filter((zone) =>
+  zone.includes('/')
+);
+
 /** Whole families of zones that all sit in one country. */
 const ZONE_PREFIX_COUNTRY: [string, string][] = [
   ['Australia/', 'AU'],

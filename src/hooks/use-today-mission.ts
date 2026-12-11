@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { getDb } from '@/lib/db/client';
-import { forwardCursor, todayISODate } from '@/lib/db/date';
+import { todayISODate } from '@/lib/db/date';
 import { listMission, setMissionStatus, toggleMission } from '@/lib/db/repositories/mission';
 import { listProtocols } from '@/lib/db/repositories/protocols';
 import { rederiveDaysAhead } from '@/lib/db/repositories/mission-generate';
@@ -96,19 +96,17 @@ export function useTodayMission(): TodayMission {
   }, []);
 
   // On regaining focus or returning to the foreground, re-read — and if the
-  // wall-clock day rolled over while mounted, switch to the new day.
+  // logical day changed while mounted, switch to the new day.
   //
-  // FORWARD ONLY. This used to compare `todayISODate()` to the cached day and
-  // switch either way, which a westbound flight across the date line turns into
-  // a day that runs BACKWARDS: the clock rolls back, today's answer is
-  // yesterday, and the hook silently moves the mission — and the next completion
-  // — onto a day the user already finished. `forwardCursor` is the guard
-  // pass-schedule.ts and snapshot.ts each wrote by hand; this site never had it.
-  // A day may still be SKIPPED (eastbound over the line really does miss one);
-  // it just cannot rewind. Reading a past day stays free — that is what the
-  // history screens are for — it is the implicit write target that must not move.
+  // IN EITHER DIRECTION (owner, round 4 T1). From 2026-09-14 this was clamped
+  // forward-only, on the argument that a westbound flight over the date line
+  // would move the mission back onto a day already finished. In use it left
+  // Home naming the Auckland date for most of a day in Los Angeles while Eat had
+  // already moved back, and the owner chose that Home follows the phone. The
+  // day he lands back into is the one his phone says it is; its rows are
+  // whatever he left on it, and the day after comes round at its own boundary.
   const refresh = useCallback(() => {
-    const day = forwardCursor(dayRef.current, todayISODate());
+    const day = todayISODate();
     const rolled = day !== dayRef.current;
     if (rolled) {
       dayRef.current = day;
@@ -146,12 +144,11 @@ export function useTodayMission(): TodayMission {
   // un-ticks. Fire-and-forget, and a no-op in any build without the native
   // module.
   //
-  // Both writes pass `dayRef.current`, not `todayISODate()`: that ref is the
-  // forward-clamped day this hook is writing INTO (see `refresh` above), and
-  // after a westbound flight the clock lags it. The day stamped on the
-  // completion (`value.done_on`) has to be the same day the row is being
-  // written under, or a mission ticked in the brief "yesterday" would look like
-  // a backfill made a day early.
+  // Both writes pass `dayRef.current`, the day this hook is showing (see
+  // `refresh` above). It equals `todayISODate()` as of the last focus or
+  // foreground; passing the ref keeps the completion (`value.done_on`) on the
+  // same day as the row it is written under, even if the boundary passed while
+  // the screen sat open.
   //
   // `rederiveDaysAhead` runs after both, because a completion changes LATER
   // days: under `adjusting` it moves an every-N-days item's next occurrence,

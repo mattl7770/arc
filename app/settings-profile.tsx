@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
+import { HomeZones } from '@/components/status/home-zones';
 import { Block } from '@/components/ui/block';
 import { Screen } from '@/components/ui/screen';
 import { SectionLabel } from '@/components/ui/section-label';
@@ -43,6 +44,10 @@ import type { BiologicalSex } from '@/lib/db/types';
  * so the sentence arrived and the field left in the same change. The column is
  * left in place and inert: dropping it is a migration for no gain, and the
  * export still carries whatever was typed there.
+ *
+ * **Home time zones** (round 4 T4) sit under the day boundary because both are
+ * about where a day is lived. Unlike the deleted Timezone field they are read:
+ * a flight that lands in either home opens no trip (src/lib/timezone/homes.ts).
  *
  * Conformed Set treatment: each field is **recessed stock** — a capture surface
  * is a well, so the input itself carries the paper-dim fill on a paper-deep
@@ -211,6 +216,10 @@ export default function SettingsProfileScreen() {
           the day turns over where you are.
         </Text>
       </View>
+
+      {/* Home time zones (round 4 T4). Saves on each tap, not with Save below:
+          see src/components/status/home-zones.tsx. */}
+      <HomeZones />
 
       {/* The primary action — solid ink, because Settings spends no accent. */}
       <Pressable

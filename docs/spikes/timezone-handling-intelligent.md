@@ -8,6 +8,48 @@ excluded from the HRV / RHR / energy baselines and the day's own verdicts stand,
 days stay as they were lived; **Q5 (a)** a landing wakes the Coach once. All three phases shipped
 in one branch.
 
+## Round 4 (2026-12-11, `claude/r4-timezones`, no migration)
+
+After a real Auckland → Los Angeles trip the owner settled four follow-ups (T1–T4), all on the
+recommended option.
+
+- **T1. Home follows the phone, in both directions.** The forward-only clamp is gone from
+  `use-logical-today.ts` (the date header) and `use-today-mission.ts` (the mission's day). After a
+  westbound flight Home now names the day the phone says it is, as Eat already did. Home's
+  timezone line also re-reads on foreground (one tick late, so the observer in `_layout.tsx` has
+  written the row). The run-once cursors keep `forwardCursor`: the Coach pass (`pass-schedule.ts`
+  `lastDate`/`lastEvening`/`lastSpoke`), the weekly review (`weekly-review.ts` `lastWeek`) and the
+  backup throttle answer "has this already run", and a westbound flight must not make them run a
+  second time for a date already done. Pinned in `db/timezone.test.mjs` §25 and
+  `db/day-boundary.test.mjs` §7.
+- **T2. Pacing is withheld only on the day the change arrived in** (`to_local_date`). New
+  predicate `isPacingWithheldDay` (day-meta.ts); the Eat bars, intake-by-hour and Home's nutrition
+  pillar read it. Both seam days are still marked, excused and kept out of the baselines. §26.
+- **T3. Under three hours of shift is noted only** (`NOTED_ONLY_SHIFT_MIN = 180`,
+  `isActionableShift` in classify.ts). The row is still written, and the record lines and Home's
+  line still state it; but `isTimezoneChangedDay` / `timezoneChangedDaysIn` ignore it (so no
+  excused rows, no baseline exclusion, no count in the self-review), no pacing is withheld, it
+  opens no trip, and it does not wake the Coach (the landing signal filters it). The Coach's state
+  block still prints the line, without the baseline clause. Inside a trip already open a small row
+  still counts as a leg or as the way home. Detail decided here: the Coach landing pass is treated
+  as an action, so a small shift does not trigger one. §27; §13 (d), (g), (l) were re-seeded
+  (Chicago → New York, Paris → New York, Phoenix now opens nothing).
+- **T4. Two homes in Settings › Profile › Home time zones.** Stored in the preferences blob at
+  `timezone.homes` as `{zone, janOffsetMin, julOffsetMin}` (at most two). A zone picked by name is
+  measured through `Intl` once, when chosen (`homeForZone`, homes.ts); "Use this phone's zone"
+  takes `zoneProbe` and needs no `Intl`. Every reader compares offsets only. A row whose arrival
+  pair equals a home's pair (or, for a pre-0060 row, whose offset is one of home's two) never opens
+  a trip and closes one that is open. The flight day keeps its seam handling. Baselines are shared
+  because neither home's days are away days. The Coach's seam line adds "arriving at home". §28.
+
+**Intl in Hermes, §8 item 8.** The codebase says Hermes has no `Intl`. React Native 0.86's Hermes
+build scripts set `-DHERMES_ENABLE_INTL:BOOLEAN=true` for Apple
+(`node_modules/react-native/sdks/hermes-engine/utils/build-apple-framework.sh:103`,
+`build-hermes-xcode.sh:79`), so the iOS engine is compiled with it, and `region.ts` already reads
+`resolvedOptions().timeZone` behind a guard. Whether `timeZone` as a *formatting option* works on
+the owner's phone is still unproven; T4 is built so that it does not matter (offsets stored at
+pick time, a no-`Intl` path for the phone's own zone).
+
 ## What shipped, and where it differs from this proposal
 
 | Where | Built as |

@@ -22,7 +22,7 @@ import type { Database } from '@/lib/db/database';
 import { shiftISODate, todayISODate } from '@/lib/db/date';
 import { recentDeclines } from '@/lib/db/repositories/ai-chat';
 import { countActiveMemories, listMemories } from '@/lib/db/repositories/coach-memory';
-import { currentTrip, recentTimezoneChange } from '@/lib/db/repositories/day-meta';
+import { arrivedAtHome, currentTrip, recentTimezoneChange } from '@/lib/db/repositories/day-meta';
 import { consolidatedOpenList } from '@/lib/db/repositories/grocery';
 import { activeExperiments } from '@/lib/db/repositories/experiments';
 import { homeTopFor } from '@/lib/db/repositories/day-plan';
@@ -47,7 +47,7 @@ import { deriveReadiness } from '@/lib/home/readiness';
 import { snoozedItems } from '@/lib/home/snooze-store';
 import { type DayAlcohol, drinksPhrase } from '@/lib/nutrition/drinks';
 import { formatHm } from '@/lib/screen-time/entry';
-import { formatUtcOffset, offsetShift } from '@/lib/timezone/classify';
+import { formatUtcOffset, isActionableShift, offsetShift } from '@/lib/timezone/classify';
 import { awayDayNumber } from '@/lib/timezone/trips';
 
 import { generateDailyBrief } from './insights';
@@ -286,10 +286,15 @@ export function buildTurnContext(
     );
   } else if (tz) {
     const when = tz.to_local_date === today ? 'today' : tz.to_local_date;
+    // Round 4: a shift under three hours is noted only (T3), so no baseline
+    // clause; a landing at a home he named is said so (T4), because no trip
+    // follows it and the model should not expect one.
+    const actionable = isActionableShift(tz.from_offset_min, tz.to_offset_min);
     lines.push(
       `Timezone: ${formatUtcOffset(tz.to_offset_min)} — changed ${when} from ` +
         `${formatUtcOffset(tz.from_offset_min)} (${offsetShift(tz.from_offset_min, tz.to_offset_min)})` +
-        (tz.to_local_date === today || tz.from_local_date === today
+        (arrivedAtHome(db, tz) ? ', arriving at home' : '') +
+        (actionable && (tz.to_local_date === today || tz.from_local_date === today)
           ? "; this day's readings are excluded from baselines"
           : '')
     );

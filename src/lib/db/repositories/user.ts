@@ -21,6 +21,7 @@ import type {
   UnitPreferences,
 } from '@/lib/user/types';
 import { normalizeCutoffHours } from '@/lib/nutrition/caffeine-cutoff';
+import { normalizeHomes, type TimezoneHome } from '@/lib/timezone/homes';
 import {
   DEFAULT_GOAL_DIRECTION,
   DEFAULT_UNIT_PREFERENCES,
@@ -357,6 +358,28 @@ export function setTimezoneCursor(db: Database, offsetEastMin: number): void {
   const obj = parseObject(user.preferences);
   obj.timezone = { ...readSection(obj, 'timezone'), lastOffsetMin: offsetEastMin };
   db.run('UPDATE users SET preferences = ? WHERE id = ?', [JSON.stringify(obj), user.id]);
+}
+
+/**
+ * The homes named in Settings (round 4 T4) — at most two IANA zones, each with
+ * the January and July offsets measured when it was chosen. Kept beside the
+ * cursor in the `timezone` section because both are about where the phone is;
+ * the cursor is the app's bookmark and this is his statement. Junk reads as no
+ * homes, which is ARC's behaviour before T4.
+ */
+export function getTimezoneHomes(db: Database): TimezoneHome[] {
+  const obj = parseObject(getOrCreateUser(db).preferences);
+  return normalizeHomes(readSection(obj, 'timezone').homes);
+}
+
+/** Replace the homes, normalised, preserving unrelated keys; returns what was stored. */
+export function setTimezoneHomes(db: Database, homes: readonly TimezoneHome[]): TimezoneHome[] {
+  const user = getOrCreateUser(db);
+  const obj = parseObject(user.preferences);
+  const next = normalizeHomes(homes);
+  obj.timezone = { ...readSection(obj, 'timezone'), homes: next };
+  db.run('UPDATE users SET preferences = ? WHERE id = ?', [JSON.stringify(obj), user.id]);
+  return next;
 }
 
 /**
