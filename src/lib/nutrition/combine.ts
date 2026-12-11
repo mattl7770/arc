@@ -72,11 +72,7 @@ export function minutesIntoDay(time: string, dayStartsAt?: string): number | nul
  * starting at 04:00 a 01:00 snack belongs AFTER a 22:00 dinner, and sorting the
  * text put it first. The SQL in `listTodayMeals` computes the same key.
  */
-export function mealListOrder(
-  a: CombinableMeal,
-  b: CombinableMeal,
-  dayStartsAt?: string
-): number {
+export function mealListOrder(a: CombinableMeal, b: CombinableMeal, dayStartsAt?: string): number {
   const aUntimed = a.time === null ? 1 : 0;
   const bUntimed = b.time === null ? 1 : 0;
   if (aUntimed !== bUntimed) return aUntimed - bUntimed;

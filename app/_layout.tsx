@@ -199,8 +199,7 @@ export default function RootLayout() {
     });
     // A backup writes no row a screen shows except Settings' "last backed up",
     // but it is a foreground writer and says so like the others.
-    const backUpAndAnnounce = () =>
-      autoBackupIfDue(getDb()).then(() => emitDataChanged('backup'));
+    const backUpAndAnnounce = () => autoBackupIfDue(getDb()).then(() => emitDataChanged('backup'));
     // The estimate queue retries while ARC is open (round 4, F3): a meal logged
     // in a dead spot fills itself in once the signal is back, without leaving
     // the app. Stopped in the background — a drain nobody is present for helps

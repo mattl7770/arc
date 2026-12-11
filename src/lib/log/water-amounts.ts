@@ -80,10 +80,7 @@ const RANKED_LABELS = ['Small', 'Medium', 'Large'] as const;
  *   Bottle, Large); any other set reads Small, Medium, Large, because a learned
  *   12 oz is not a "glass" ARC can vouch for.
  */
-export function waterButtons(
-  unit: 'oz' | 'ml',
-  preferred: readonly number[]
-): WaterQuickAmount[] {
+export function waterButtons(unit: 'oz' | 'ml', preferred: readonly number[]): WaterQuickAmount[] {
   const stock = WATER_QUICK_AMOUNTS[unit];
   const amounts: number[] = [];
   for (const n of [...preferred, ...stock.map((q) => q.amount)]) {

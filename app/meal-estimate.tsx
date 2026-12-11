@@ -16,7 +16,8 @@ import { SectionLabel } from '@/components/ui/section-label';
 import { StackHeader } from '@/components/ui/stack-header';
 import { palette } from '@/constants/theme';
 import { getDb } from '@/lib/db/client';
-import { clockFromISO, todayISODate } from '@/lib/db/date';
+import { todayISODate } from '@/lib/db/date';
+import { logDayFromParam, logTimeFor } from '@/lib/nutrition/log-day';
 import { findFoodByBarcode } from '@/lib/db/repositories/foods';
 import { usualFoodsContextFor } from '@/lib/db/repositories/food-history';
 import { correctionsContextFor } from '@/lib/db/repositories/food-log-ratings';
@@ -164,7 +165,15 @@ export default function MealEstimateScreen() {
   // `describe` is a description typed elsewhere — the quick-log box behind the
   // Action Button (app/quick-log.tsx, item 63). It fills the field and runs
   // the estimate once, on arrival; the review is still the only way to a write.
-  const { start, describe } = useLocalSearchParams<{ start?: string; describe?: string }>();
+  const { start, describe, date } = useLocalSearchParams<{
+    start?: string;
+    describe?: string;
+    date?: string;
+  }>();
+  // The Eat tab's day in view (round 4, E4): today unless it opened on a past
+  // day. Read fresh at each write so a screen left open across the boundary
+  // never writes the old today.
+  const writeDay = () => logDayFromParam(date, todayISODate());
   const handoff = typeof describe === 'string' ? describe.trim() : '';
   const [permission, requestPermission] = useCameraPermission();
   const cameraRef = useRef<CameraHandle | null>(null);
@@ -270,9 +279,10 @@ export default function MealEstimateScreen() {
       const fileName = captured ? writePendingEstimatePhoto(captured.base64Jpeg) : null;
       const name = placeholderMealName(words);
       const now = new Date();
+      const day = writeDay();
       queueNewMealEstimate(
         getDb(),
-        { date: todayISODate(), time: clockFromISO(now.toISOString()), name },
+        { date: day, time: logTimeFor(day, todayISODate(), now), name },
         {
           kind: input.kind === 'photo' ? 'photo' : 'text',
           description: words.trim() === '' ? null : words.trim(),
@@ -403,16 +413,20 @@ export default function MealEstimateScreen() {
   const save = () => {
     if (rows.length === 0) return;
     const items: NewMealItem[] = rowsToMealItems(rows);
+    // The cut-off is about tonight's sleep; a meal filed on a past day cannot
+    // move it, so it saves without asking.
+    if (writeDay() !== todayISODate()) return writeMeal(items);
     confirmCaffeine(items, () => writeMeal(items));
   };
 
   const writeMeal = (items: NewMealItem[]) => {
     const now = new Date();
     const title = phase.kind === 'review' ? phase.title : 'Meal';
+    const day = writeDay();
     try {
       const { mealId } = logMealWithItems(getDb(), {
-        date: todayISODate(),
-        time: clockFromISO(now.toISOString()),
+        date: day,
+        time: logTimeFor(day, todayISODate(), now),
         name: title,
         notes: phase.kind === 'review' ? phase.notes : null,
         source: 'ai_suggested',

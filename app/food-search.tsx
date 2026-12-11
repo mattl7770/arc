@@ -15,7 +15,8 @@ import { palette } from '@/constants/theme';
 import { useUndoOffer } from '@/hooks/use-undo-offer';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
 import { getDb } from '@/lib/db/client';
-import { clockFromISO, todayISODate } from '@/lib/db/date';
+import { todayISODate } from '@/lib/db/date';
+import { logDayFromParam, logTimeFor } from '@/lib/nutrition/log-day';
 import {
   foodUsage,
   getFood,
@@ -196,7 +197,9 @@ function parseAmount(text: string): number | null {
 
 export default function FoodSearchScreen() {
   const router = useRouter();
-  const { mealId } = useLocalSearchParams<{ mealId?: string }>();
+  const { mealId, date } = useLocalSearchParams<{ mealId?: string; date?: string }>();
+  // The Eat tab's day in view (round 4, E4); today when it opened on today.
+  const logDay = logDayFromParam(date, todayISODate());
 
   // Display-only (src/lib/user/types.ts): it decides whether a logged
   // millilitre portion READS as ml or oz, and nothing that is stored.
@@ -226,7 +229,7 @@ export default function FoodSearchScreen() {
   // A food that joined a nearby meal (item 58) — its receipt is today's list
   // offer, drawn here under the field and NOT closed on leaving: the Eat tab
   // this screen returns to draws it too.
-  const joinUndo = useUndoOffer('list', todayISODate(), { closeOnLeave: false });
+  const joinUndo = useUndoOffer('list', logDay, { closeOnLeave: false });
   const [joined, setJoined] = useState<JoinedMeal | null>(null);
   // Saved meals and past meals matching the query (item 74).
   const [hits, setHits] = useState<{ templates: MealHit[]; meals: MealHit[] }>({
@@ -296,7 +299,12 @@ export default function FoodSearchScreen() {
    */
   const saveItems = (items: NewMealItem[], name: string) => {
     if (items.length === 0) return;
-    confirmCaffeine(
+    // The caffeine cut-off guards tonight's sleep; a past day cannot move it.
+    const confirm =
+      logDay === todayISODate()
+        ? confirmCaffeine
+        : (_items: NewMealItem[], save: () => void, _options?: unknown) => save();
+    confirm(
       items,
       () => {
         const db = getDb();
@@ -306,8 +314,8 @@ export default function FoodSearchScreen() {
           } else {
             const now = new Date();
             const { mealId: created } = logMealWithItems(db, {
-              date: todayISODate(),
-              time: clockFromISO(now.toISOString()),
+              date: logDay,
+              time: logTimeFor(logDay, todayISODate(), now),
               name,
               items,
             });

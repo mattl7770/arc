@@ -259,7 +259,6 @@ function entryCount(n: number): string {
   return `${n} ${n === 1 ? 'entry' : 'entries'}`;
 }
 
-
 function read(): WaterView {
   const db = getDb();
   const today = todayISODate();
@@ -610,9 +609,7 @@ export default function WaterScreen() {
           <SectionLabel label="Entries" note={isToday ? 'today' : shortDate(day)} />
           {entries.length === 0 ? (
             <Text className="mt-3 font-serif text-[13px] leading-5 text-ink-secondary">
-              {isToday
-                ? 'Nothing logged today.'
-                : `Nothing was logged on ${shortDate(day)}.`}
+              {isToday ? 'Nothing logged today.' : `Nothing was logged on ${shortDate(day)}.`}
             </Text>
           ) : (
             <View className="mt-1">

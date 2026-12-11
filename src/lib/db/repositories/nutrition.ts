@@ -1921,10 +1921,9 @@ export function setNightOutDrinks(db: Database, date: string, input: DrinksInput
     for (const row of existing) db.run('DELETE FROM meal_items WHERE id = ?', [row.id]);
     if (count > 0) insertMealItem(db, home, drinksItem({ count, kind: input.kind }));
     for (const mealId of meals) {
-      const left = db.get<{ n: number }>(
-        'SELECT count(*) AS n FROM meal_items WHERE meal_id = ?',
-        [mealId]
-      );
+      const left = db.get<{ n: number }>('SELECT count(*) AS n FROM meal_items WHERE meal_id = ?', [
+        mealId,
+      ]);
       if ((left?.n ?? 0) === 0) {
         db.run('DELETE FROM meals WHERE id = ?', [mealId]);
         continue;

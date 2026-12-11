@@ -10,6 +10,7 @@ import { LogSheet } from '@/components/nutrition/log-sheet';
 import { RepeatFoodRow, useRepeatFoodOffer } from '@/components/nutrition/repeat-food-offer';
 import { UndoRow } from '@/components/nutrition/undo-row';
 import { Block, Divider, GridCell } from '@/components/ui/block';
+import { DayPicker } from '@/components/ui/day-picker';
 import { Screen } from '@/components/ui/screen';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Sparkline } from '@/components/ui/sparkline';
@@ -23,18 +24,20 @@ import {
 } from '@/hooks/use-nutrition';
 import { useCombineMeals } from '@/hooks/use-combine-meals';
 import { useUndoOffer } from '@/hooks/use-undo-offer';
-import { todayISODate } from '@/lib/db/date';
 import { expectedDayFraction } from '@/lib/home/readiness';
 import { barFigure, excessLabel, macroGrade } from '@/lib/nutrition/bar';
 import { fmtInt, macroCells } from '@/lib/nutrition/format';
 import { dayKeyMicros, totalsOnlyNote } from '@/lib/nutrition/key-micro';
 import {
   dayFigure,
+  recordFigure,
   unguardedNote,
   type DayFigure,
   type DayMetric,
 } from '@/lib/nutrition/remaining';
+import { logDayParams } from '@/lib/nutrition/log-day';
 import type { MealRow, NutritionTargetsRow } from '@/lib/nutrition/types';
+import { dayLabel, dayPhrase } from '@/lib/utils/day-cursor';
 import { runUndo } from '@/lib/nutrition/undo-store';
 import type { SignalLevel } from '@/types/home';
 
@@ -766,6 +769,12 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
   // Which of this file's two routes is rendering — passed in by the one that
   // knows (app/(tabs)/eat.tsx), never inferred. See the header note above.
   const isTabRoot = asTab;
+  // THE DAY IN VIEW (round 4, E4): ‹ Today › steps back through past days and
+  // the whole tab becomes that day — its bars, its meals, and every way of
+  // logging, editing and combining. Null follows the logical today, so a tab
+  // left open across the boundary rolls over by itself; the forward arrow stops
+  // at today (`latest`), and the hook reads today for anything past it.
+  const [picked, setPicked] = useState<string | null>(null);
   const {
     meals,
     targets,
@@ -780,20 +789,22 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
     mealKeyMicros,
     curves,
     dayStartsAt,
+    date: day,
+    today,
     reload,
-  } = useNutrition();
+  } = useNutrition(picked);
   const [logOpen, setLogOpen] = useState(false);
-  // A meal deleted from today, or a combine made on it, while it can still be
-  // put back — drawn at the foot of Eaten today, closed when this screen is
-  // left. Keyed by today: a meal deleted from a past day is offered on that
-  // day's history view, not here.
-  const today = todayISODate();
-  const undo = useUndoOffer('list', today);
+  const isToday = day === today;
+  // A meal deleted from the day in view, or a combine made on it, while it can
+  // still be put back — drawn at the foot of the day's meals, closed when this
+  // screen is left. Keyed by the day DRAWN, so stepping the arrows shows that
+  // day's receipt and no other.
+  const undo = useUndoOffer('list', day);
   // COMBINE (owner, device, 2026-09-23). The control shows only on a day with
   // two meals that could become one — a meal waiting on its estimate cannot —
   // and the plan it draws is the one `combineMeals` runs. The same hook runs a
   // past day's combine in History (2026-09-25), so the two cannot drift.
-  const combine = useCombineMeals(today, meals, pendingEstimates, reload);
+  const combine = useCombineMeals(day, meals, pendingEstimates, reload);
   // A food logged the same way a third time (items 73/74): offered as a
   // catalog food once, for this visit, at the foot of Eaten today.
   const repeat = useRepeatFoodOffer(today);
@@ -808,7 +819,9 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
   // four bars grading against four slightly different instants would be the
   // cheapest possible way to make them disagree with each other.
   const now = new Date();
-  const expected = expectedDayFraction(now);
+  // A past day is closed: graded against its whole target, as the pillar
+  // grades a finished day.
+  const expected = isToday ? expectedDayFraction(now) : 1;
   const gradeFor = (metric: DayMetric, eaten: number, target: number | null): SignalLevel =>
     macroGrade({
       metric,
@@ -820,21 +833,29 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
       timezoneChanged,
     });
 
-  const kcal = dayFigure(meals, 'kcal', targetFor('kcal'), partialMeals);
+  // A past day is closed and never counts down (`recordFigure`, as History
+  // reads one): "2,400 kcal left" over last Tuesday is false.
+  const figureFor = (metric: DayMetric): DayFigure => {
+    const figure = dayFigure(meals, metric, targetFor(metric), partialMeals);
+    return isToday ? figure : recordFigure(figure);
+  };
+  const kcal = figureFor('kcal');
   const macroFigures = MACROS.map((m) => {
-    const figure = dayFigure(meals, m.metric, targetFor(m.metric), partialMeals);
+    const figure = figureFor(m.metric);
     return { ...m, figure, level: gradeFor(m.metric, figure.eaten, figure.target) };
   });
-  const note = unguardedNote(
-    meals,
-    {
-      kcal: targetFor('kcal'),
-      protein_g: targetFor('protein_g'),
-      carbs_g: targetFor('carbs_g'),
-      fat_g: targetFor('fat_g'),
-    },
-    partialMeals
-  );
+  const note = !isToday
+    ? null
+    : unguardedNote(
+        meals,
+        {
+          kcal: targetFor('kcal'),
+          protein_g: targetFor('protein_g'),
+          carbs_g: targetFor('carbs_g'),
+          fat_g: targetFor('fat_g'),
+        },
+        partialMeals
+      );
   // Narrowed once, for the hero's bar: `DayFigure`'s `eaten` branch may carry a
   // null target, its `remaining` branch never does.
   const kcalTarget = kcal.target;
@@ -860,12 +881,23 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
         )}
       </View>
 
+      {/* ‹ Today › — the day the tab is (round 4, E4). Back has no floor: a
+          past day with nothing on it is still a day he can log onto. */}
+      <View className="mt-4">
+        <DayPicker
+          date={day}
+          bounds={{ latest: today }}
+          onChange={(next) => setPicked(next >= today ? null : next)}
+          subject="food log"
+        />
+      </View>
+
       {/* TODAY — what is left, when the day's data can support that claim. */}
       <View className="mt-5">
         <Block device="grid">
           <View className="flex-row items-baseline gap-2">
             <View className="flex-1">
-              <SectionLabel label="Today" />
+              <SectionLabel label={dayLabel(day, today)} />
             </View>
             {corner ? (
               <Pressable
@@ -888,8 +920,9 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
 
           {targets === null && meals.length === 0 ? (
             <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
-              Nothing logged yet today, and no targets set — so there is nothing here to measure the
-              day against.
+              {isToday
+                ? 'Nothing logged yet today, and no targets set, so there is nothing here to measure the day against.'
+                : `Nothing logged ${dayPhrase(day, today)}, and no targets set.`}
             </Text>
           ) : (
             <>
@@ -955,7 +988,7 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
                   with a calorie goal — the band and the curve are both shares of
                   it. The NOW dots wear the grades the bars above already wear;
                   see src/components/nutrition/intake-pace.tsx. */}
-              {kcalTarget !== null && kcalTarget > 0 ? (
+              {isToday && kcalTarget !== null && kcalTarget > 0 ? (
                 <IntakeByHour
                   meals={meals}
                   curves={curves}
@@ -1043,7 +1076,12 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Photograph a meal"
-            onPress={() => router.push({ pathname: '/meal-estimate', params: { start: 'camera' } })}
+            onPress={() =>
+              router.push({
+                pathname: '/meal-estimate',
+                params: { start: 'camera', ...logDayParams(day, today) },
+              })
+            }
             className="min-h-[52px] flex-1 flex-row items-center justify-center gap-2 rounded-btn bg-pine px-3 active:opacity-80">
             <Ionicons name="camera-outline" size={18} color={palette.pineOn} />
             <Text className="font-label text-[15px] font-semibold text-pine-on">Photo</Text>
@@ -1051,7 +1089,9 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Describe a meal in words"
-            onPress={() => router.push('/meal-estimate')}
+            onPress={() =>
+              router.push({ pathname: '/meal-estimate', params: logDayParams(day, today) })
+            }
             className="min-h-[52px] flex-1 flex-row items-center justify-center gap-2 rounded-btn bg-pine px-3 active:opacity-80">
             <Ionicons name="sparkles-outline" size={18} color={palette.pineOn} />
             <Text className="font-label text-[15px] font-semibold text-pine-on">Describe</Text>
@@ -1084,9 +1124,9 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
       <View className="mt-7">
         {meals.length === 0 ? (
           <View>
-            <SectionLabel label="Eaten today" />
+            <SectionLabel label={isToday ? 'Eaten today' : 'Eaten'} />
             <Text className="mt-2 font-serif text-[14px] leading-6 text-ink-secondary">
-              Nothing logged yet today.
+              {isToday ? 'Nothing logged yet today.' : `Nothing logged ${dayPhrase(day, today)}.`}
             </Text>
             {/* The only meal of the day, just deleted: its Undo still belongs
                 here, under the sentence its absence produced. */}
@@ -1099,7 +1139,10 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
                 label-voice control right. */}
             <View className="flex-row items-baseline gap-3">
               <View className="flex-1">
-                <SectionLabel label="Eaten today" note={`${fmtInt(kcal.eaten)} kcal`} />
+                <SectionLabel
+                  label={isToday ? 'Eaten today' : 'Eaten'}
+                  note={`${fmtInt(kcal.eaten)} kcal`}
+                />
               </View>
               {combine.choice || combine.combinable ? (
                 <CombineToggle active={combine.choice !== null} onPress={combine.toggle} />
@@ -1204,7 +1247,7 @@ export default function NutritionScreen({ asTab = false }: { asTab?: boolean }) 
         </View>
       </View>
 
-      <LogSheet visible={logOpen} onClose={() => setLogOpen(false)} onSaved={reload} />
+      <LogSheet visible={logOpen} onClose={() => setLogOpen(false)} onSaved={reload} date={day} />
     </Screen>
   );
 }

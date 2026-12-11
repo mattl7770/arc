@@ -15,7 +15,8 @@ import { palette } from '@/constants/theme';
 import { useUndoOffer } from '@/hooks/use-undo-offer';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
 import { getDb } from '@/lib/db/client';
-import { clockFromISO, todayISODate } from '@/lib/db/date';
+import { todayISODate } from '@/lib/db/date';
+import { logDayFromParam, logTimeFor } from '@/lib/nutrition/log-day';
 import {
   cacheBarcodeFood,
   findFoodByBarcode,
@@ -359,7 +360,8 @@ export function LabelNotes({
   ) {
     lines.push(`Label data looks inconsistent — check per 100 ${food.basis}.`);
   }
-  if (healed) lines.push('Updated from Open Food Facts just now — the saved figures were different.');
+  if (healed)
+    lines.push('Updated from Open Food Facts just now — the saved figures were different.');
   if (label?.read === 'rescaled') {
     lines.push(
       'Open Food Facts had the per-serving figures in its per-100 column; they were divided by the serving’s size.'
@@ -394,9 +396,12 @@ export default function BarcodeScanScreen() {
     mealId,
     code: incomingCode,
     via,
+    date,
   } = useLocalSearchParams<{
     mealId?: string;
     code?: string;
+    /** The Eat tab's day in view (round 4, E4); absent means today. */
+    date?: string;
     /** The pusher, when it is part of this logging flow: `search` | `camera`. */
     via?: string;
   }>();
@@ -429,7 +434,8 @@ export default function BarcodeScanScreen() {
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   // A first scan that joined a meal logged near it (item 58): its receipt, drawn
   // under the running count and kept on leaving — the Eat tab draws it too.
-  const joinUndo = useUndoOffer('list', todayISODate(), { closeOnLeave: false });
+  const logDay = logDayFromParam(date, todayISODate());
+  const joinUndo = useUndoOffer('list', logDay, { closeOnLeave: false });
   const [joined, setJoined] = useState<JoinedMeal | null>(null);
   // Portion editor state (mirrors food search's). The typed amount is always in
   // the FOOD'S own unit (g or ml) — the oz/ml preference governs read-only
@@ -682,7 +688,10 @@ export default function BarcodeScanScreen() {
    * Cancel leaves the portion sheet open, as it was.
    */
   const addItem = (item: NewMealItem, food: FoodRow) =>
-    confirmCaffeine([item], () => writeItem(item, food), { into: targetMealId });
+    // The cut-off guards tonight's sleep; a past day's meal cannot move it.
+    logDay === todayISODate()
+      ? confirmCaffeine([item], () => writeItem(item, food), { into: targetMealId })
+      : writeItem(item, food);
 
   const writeItem = (item: NewMealItem, food: FoodRow) => {
     const db = getDb();
@@ -694,8 +703,8 @@ export default function BarcodeScanScreen() {
         const now = new Date();
         const name = mealNameForProduct(food, daypartName(now));
         const { mealId: created } = logMealWithItems(db, {
-          date: todayISODate(),
-          time: clockFromISO(now.toISOString()),
+          date: logDay,
+          time: logTimeFor(logDay, todayISODate(), now),
           name,
           items: [item],
         });
@@ -958,11 +967,7 @@ export default function BarcodeScanScreen() {
             {/* Per 100 and per serving, side by side — and, on a fresh read,
                 what had to be done to get them. */}
             <LabelRows food={phase.food} />
-            <LabelNotes
-              food={phase.food}
-              label={phase.label}
-              healed={phase.healed === true}
-            />
+            <LabelNotes food={phase.food} label={phase.label} healed={phase.healed === true} />
 
             <View className="mt-3 flex-row items-center gap-2">
               {phase.food.serving_amount != null ? (
