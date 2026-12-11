@@ -19,6 +19,7 @@ import { palette } from '@/constants/theme';
 import { getDb } from '@/lib/db/client';
 import { clockFromISO, todayISODate } from '@/lib/db/date';
 import { logMeal } from '@/lib/db/repositories/nutrition';
+import { logDayFromParam, logDayParams } from '@/lib/nutrition/log-day';
 import { joinNearbyMealWithUndo } from '@/lib/nutrition/undo-offers';
 
 /**
@@ -64,6 +65,8 @@ type Props = {
   onClose: () => void;
   /** Called after a meal is written from the inline form, so the tab re-reads. */
   onSaved: () => void;
+  /** The day the Eat tab is showing (round 4, E4): every row logs to it. */
+  date: string;
 };
 
 /** "" is fine (stored as NULL); anything typed must be a non-negative number. */
@@ -151,7 +154,7 @@ function FormField({
  * recorded"), never 0, which is why the tab's remainder is guarded against
  * exactly this (src/lib/nutrition/remaining.ts).
  */
-function AddMealForm({ onSaved }: { onSaved: () => void }) {
+function AddMealForm({ onSaved, date }: { onSaved: () => void; date: string }) {
   const [name, setName] = useState('');
   const [time, setTime] = useState(() => clockFromISO(new Date().toISOString()));
   const [kcal, setKcal] = useState('');
@@ -174,7 +177,8 @@ function AddMealForm({ onSaved }: { onSaved: () => void }) {
     if (!canSave || normalized === null) return;
     try {
       const id = logMeal(getDb(), {
-        date: todayISODate(),
+        // The Eat tab's day in view (round 4, E4), never past today.
+        date: logDayFromParam(date, todayISODate()),
         time: normalized,
         name: name.trim(),
         kcal: toNumber(kcal),
@@ -313,7 +317,7 @@ function LogRow({
 type LogRoute =
   '/meal-estimate' | '/food-search' | '/barcode-scan' | '/meal-templates' | '/recipes';
 
-export function LogSheet({ visible, onClose, onSaved }: Props) {
+export function LogSheet({ visible, onClose, onSaved, date }: Props) {
   const router = useRouter();
   const [manualOpen, setManualOpen] = useState(false);
   // Set when a row asks for a screen; consumed by onDismiss below.
@@ -339,7 +343,8 @@ export function LogSheet({ visible, onClose, onSaved }: Props) {
     if (pending === null) return;
     const path = pending;
     setPending(null);
-    router.push(path);
+    // The day travels as a param; today adds none, so the route is unchanged.
+    router.push({ pathname: path, params: logDayParams(date, todayISODate()) });
   };
 
   const saved = () => {
@@ -442,7 +447,7 @@ export function LogSheet({ visible, onClose, onSaved }: Props) {
           {manualOpen ? (
             <View className="mt-5">
               <SectionLabel label="The meal" />
-              <AddMealForm onSaved={saved} />
+              <AddMealForm onSaved={saved} date={date} />
             </View>
           ) : null}
         </ScrollView>

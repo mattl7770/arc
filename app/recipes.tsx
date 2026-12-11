@@ -116,7 +116,7 @@ export default function RecipesScreen() {
   const router = useRouter();
   // A drawer tapped on app/recipe-folders.tsx opens the book already scoped to
   // it — the folders screen is a way INTO the book, not a dead end.
-  const { folder } = useLocalSearchParams<{ folder?: string }>();
+  const { folder, date } = useLocalSearchParams<{ folder?: string; date?: string }>();
   const [scope, setScope] = useState<Scope>(() =>
     typeof folder === 'string' && folder !== '' ? { kind: 'folder', id: folder } : { kind: 'all' }
   );
@@ -303,7 +303,15 @@ export default function RecipesScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={`${r.recipe.title}. ${detail}.`}
                       onPress={() =>
-                        router.push({ pathname: '/recipe-detail', params: { id: r.recipe.id } })
+                        // `date`: the Eat tab's day in view, carried to Log it
+                        // (round 4, E4); absent when the book was opened as a book.
+                        router.push({
+                          pathname: '/recipe-detail',
+                          params:
+                            typeof date === 'string'
+                              ? { id: r.recipe.id, date }
+                              : { id: r.recipe.id },
+                        })
                       }
                       className="min-h-[46px] flex-row items-center gap-3 py-3 active:opacity-60">
                       {/* A favorite mark is workflow, not biology — neutral ink. */}

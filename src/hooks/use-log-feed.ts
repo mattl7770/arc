@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+
+import { useLiveReload } from '@/hooks/use-live-reload';
 
 import { getDb } from '@/lib/db/client';
 import { listTodayEntries } from '@/lib/db/repositories/logs';
@@ -19,7 +20,9 @@ export type LogFeed = {
  * initializer (no loading state). `useFocusEffect` re-reads whenever the tab
  * regains focus — returning from the metric keypad or a capture sheet, or just
  * switching back — which also rolls the feed over to a new day if midnight
- * passed while the app was backgrounded.
+ * passed while the app was backgrounded. Since round 4 (F2) it also re-reads on
+ * a return to the foreground and when a foreground writer lands (a Health
+ * sync, a drained estimate): src/hooks/use-live-reload.ts.
  */
 function readFeed(): LogFeedItem[] {
   const db = getDb();
@@ -34,7 +37,7 @@ export function useLogFeed(): LogFeed {
     setEntries(readFeed());
   }, []);
 
-  useFocusEffect(reload);
+  useLiveReload(reload);
 
   return { entries, reload };
 }

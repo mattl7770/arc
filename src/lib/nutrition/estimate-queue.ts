@@ -54,6 +54,7 @@
  * offline → restart → reconnect cycle with no network and no file system.
  */
 import type { Database } from '@/lib/db/database';
+import { emitDataChanged } from '@/lib/events/data-changed';
 import { ModelRequestError, NETWORK_ERROR } from '@/lib/ai/model-client';
 import { usualFoodsContextFor } from '@/lib/db/repositories/food-history';
 import { correctionsContextFor } from '@/lib/db/repositories/food-log-ratings';
@@ -78,6 +79,7 @@ import {
 } from '@/lib/media/pending-estimate-store';
 import type { PhotoFileStore } from '@/lib/media/photo-file-store';
 import { assembleMealItems } from '@/lib/nutrition/composite';
+import { markEstimateLanded } from '@/lib/nutrition/meal-check';
 import type { NewMealItem, NewMealItemComponent, PendingEstimateRow } from '@/lib/nutrition/types';
 
 import {
@@ -99,6 +101,7 @@ import {
   composeLastError,
   isParked,
   isPendingEstimateDue,
+  QUEUE_BACKOFF_MS,
   type QueueDisposition,
   type QueueFailureCode,
 } from './queue-status';
@@ -320,6 +323,9 @@ export async function drainEstimateQueue(db: Database, deps: DrainDeps): Promise
         // A revision touches the items and nothing else — the meal's date,
         // time, name and notes are the user's (replaceMealItems' own rule).
         replaceMealItems(db, row.meal_id, toMealItems(revised));
+        // It landed while he was not looking: the row wears the check mark
+        // until he opens it, and any question waits on the meal (round 4, L7).
+        markEstimateLanded(db, row.meal_id, revised.questions ?? []);
         clearPendingEstimateIfUnchanged(db, row, deps.pendingStore);
         applied++;
         continue;
@@ -352,6 +358,8 @@ export async function drainEstimateQueue(db: Database, deps: DrainDeps): Promise
         notes: grounded.notes,
       });
       replaceMealItems(db, row.meal_id, toMealItems(grounded));
+      // The check mark and the waiting questions (round 4, L7).
+      markEstimateLanded(db, row.meal_id, grounded.questions ?? []);
       // The photo moves into the meal-photo directory through the ONE writer
       // (0033), so a queued capture ends up exactly where an interactive one
       // does, retention and all. It cannot fail the drain.
@@ -486,6 +494,7 @@ export function runEstimateQueueDrain(
   inFlight = (async () => {
     try {
       let result = idle;
+      let attempted = 0;
       do {
         rerunRequested = false;
         if (listPendingEstimates(db).length === 0) {
@@ -493,7 +502,11 @@ export function runEstimateQueueDrain(
           continue;
         }
         result = await drainEstimateQueue(db, deps);
+        attempted += result.attempted;
       } while (rerunRequested);
+      // Anything tried changed a row: a meal filled in, or its line moved
+      // ("pending" to "paused"). Open screens re-read (round 4, F2/F3).
+      if (attempted > 0) emitDataChanged('estimate-queue');
       return result;
     } catch {
       return idle;
@@ -503,4 +516,107 @@ export function runEstimateQueueDrain(
     }
   })();
   return inFlight;
+}
+
+// --- Retrying while the app is open (round 4, F3) ----------------------------
+
+/**
+ * How often the foreground loop looks at the queue when nothing in it has a
+ * backoff to wait out: a row waiting on a CONNECTION (never billed, so free to
+ * try) or a queue that is empty. One indexed read a minute, and a drain only
+ * when a row is due.
+ */
+export const QUEUE_FOREGROUND_POLL_MS = 60_000;
+
+/** The shortest wait the loop schedules, so a row due "now" is not spun on. */
+export const QUEUE_FOREGROUND_MIN_MS = 5_000;
+
+/**
+ * When the foreground loop should next look, in ms from `nowMs`.
+ *
+ * - a parked row is never sent by itself, so it sets no deadline;
+ * - a row that has never been counted (no connection, no key) is free to try,
+ *   and is looked at on the poll;
+ * - a counted failure waits out its backoff (QUEUE_BACKOFF_MS, by elapsed time
+ *   from `updated_at`), exactly as `isPendingEstimateDue` reads it, so the loop
+ *   and the drain agree about when a row is due and no row is sent early.
+ *
+ * Never more than the poll, so a row queued while the loop sleeps is seen
+ * within a minute.
+ */
+export function nextQueueLookMs(
+  rows: readonly Pick<PendingEstimateRow, 'attempts' | 'updated_at'>[],
+  nowMs: number
+): number {
+  let soonest = QUEUE_FOREGROUND_POLL_MS;
+  for (const row of rows) {
+    if (isParked(row) || row.attempts <= 0) continue;
+    const last = Date.parse(row.updated_at);
+    if (!Number.isFinite(last)) continue;
+    const wait = QUEUE_BACKOFF_MS[Math.min(row.attempts, QUEUE_BACKOFF_MS.length) - 1] ?? 0;
+    soonest = Math.min(soonest, last + wait - nowMs);
+  }
+  return Math.max(QUEUE_FOREGROUND_MIN_MS, soonest);
+}
+
+export type QueueLoopDeps = {
+  /** The drain to run when a row is due; the app's own by default. */
+  drain?: () => Promise<unknown>;
+  now?: () => number;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+};
+
+/**
+ * Retry the queue while ARC is in the foreground (round 4, F3). Until now a
+ * drain ran on open and on each return to the app and nowhere else, so a meal
+ * logged in a dead spot stayed "pending" until he left ARC and came back.
+ *
+ * Start it when the app becomes active and stop it when it leaves
+ * (app/_layout.tsx). Each look reads the queue; when a row is due it drains
+ * (the drain filters to due rows itself, and its re-entrancy guard holds), then
+ * schedules the next look by {@link nextQueueLookMs}. A drain that lands fires
+ * the data-changed event inside `runEstimateQueueDrain`, so the Eat tab that is
+ * open shows the meal filled in. Returns the stop.
+ */
+export function startQueueRetryLoop(db: Database, deps: QueueLoopDeps = {}): () => void {
+  const drain = deps.drain ?? (() => runEstimateQueueDrain(db));
+  const now = deps.now ?? Date.now;
+  const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  const clearTimer =
+    deps.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+  let stopped = false;
+  let handle: unknown = null;
+
+  const schedule = () => {
+    if (stopped) return;
+    let delay = QUEUE_FOREGROUND_POLL_MS;
+    try {
+      delay = nextQueueLookMs(listPendingEstimates(db), now());
+    } catch {
+      // A database that cannot be read now may be readable on the next look.
+    }
+    handle = setTimer(look, delay);
+  };
+
+  const look = () => {
+    handle = null;
+    if (stopped) return;
+    let due = false;
+    try {
+      const nowMs = now();
+      due = listPendingEstimates(db).some((row) => isPendingEstimateDue(row, nowMs));
+    } catch {
+      due = false;
+    }
+    if (!due) return schedule();
+    drain().then(schedule, schedule);
+  };
+
+  schedule();
+  return () => {
+    stopped = true;
+    if (handle !== null) clearTimer(handle);
+    handle = null;
+  };
 }

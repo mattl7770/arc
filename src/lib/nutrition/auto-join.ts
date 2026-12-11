@@ -29,23 +29,14 @@
  *   its estimate** (0057 — the plan refuses it, so offering it would only
  *   produce a refusal).
  */
-import { dayStartMinutes } from '@/lib/db/date';
-
-import { type CombinableMeal, mealListOrder } from './combine';
+import { type CombinableMeal, mealListOrder, minutesIntoDay } from './combine';
 
 /** The window, in minutes, either side. Inclusive: 45 joins, 46 does not. */
 export const AUTO_JOIN_MINUTES = 45;
 
-/** `"HH:MM"` → minutes since the logical day began, or null for junk. */
-export function minutesIntoDay(time: string, dayStartsAt?: string): number | null {
-  const match = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours > 23 || minutes > 59) return null;
-  const start = dayStartMinutes(dayStartsAt);
-  return (hours * 60 + minutes - start + 24 * 60) % (24 * 60);
-}
+/** Moved to combine.ts (round 4, F1) so the day list's order and the join
+ *  measure a day the same way; re-exported here for existing callers. */
+export { minutesIntoDay };
 
 /**
  * The meal `logged` should join, or null when none is near enough.
@@ -72,7 +63,7 @@ export function mealToJoin<M extends CombinableMeal>(
     if (
       best === null ||
       gap < best.gap ||
-      (gap === best.gap && mealListOrder(meal, best.meal) < 0)
+      (gap === best.gap && mealListOrder(meal, best.meal, options.dayStartsAt) < 0)
     ) {
       best = { meal, gap };
     }

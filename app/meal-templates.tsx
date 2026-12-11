@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -10,7 +10,7 @@ import { StackHeader } from '@/components/ui/stack-header';
 import { palette } from '@/constants/theme';
 import { useUnitPreferences } from '@/hooks/use-unit-preferences';
 import { getDb } from '@/lib/db/client';
-import { clockFromISO, todayISODate } from '@/lib/db/date';
+import { todayISODate } from '@/lib/db/date';
 import {
   deleteTemplate,
   listTemplateItems,
@@ -19,6 +19,7 @@ import {
   templateItemsToLog,
 } from '@/lib/db/repositories/meal-templates';
 import { confirmCaffeine } from '@/lib/nutrition/caffeine-confirm';
+import { logDayFromParam, logTimeFor } from '@/lib/nutrition/log-day';
 import { fmtAmount, fmtInt, fmtQty, macroLine, portionLabel } from '@/lib/nutrition/format';
 import type { MealTemplateItemRow, MealTemplateSummary } from '@/lib/nutrition/types';
 import type { VolumeUnit } from '@/lib/user/types';
@@ -67,6 +68,8 @@ function summaryLine(t: MealTemplateSummary): string {
 
 export default function MealTemplatesScreen() {
   const router = useRouter();
+  // The Eat tab's day in view (round 4, E4); absent means today.
+  const { date } = useLocalSearchParams<{ date?: string }>();
   const [templates, setTemplates] = useState<MealTemplateSummary[]>(() => listTemplates(getDb()));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [items, setItems] = useState<MealTemplateItemRow[]>([]);
@@ -92,12 +95,18 @@ export default function MealTemplatesScreen() {
 
   /** Log it now — past his caffeine cut-off before a timed workout (item 72)
    *  it asks first, over the very items the template logs. */
-  const logNow = (id: string) =>
-    confirmCaffeine(templateItemsToLog(getDb(), id), () => {
-      const now = new Date();
-      logMealFromTemplate(getDb(), id, todayISODate(), clockFromISO(now.toISOString()));
-      router.back();
-    });
+  const logNow = (id: string) => {
+    const day = logDayFromParam(date, todayISODate());
+    // A meal on a past day saves without asking (`date`, round 4 E4).
+    confirmCaffeine(
+      templateItemsToLog(getDb(), id),
+      () => {
+        logMealFromTemplate(getDb(), id, day, logTimeFor(day, todayISODate(), new Date()));
+        router.back();
+      },
+      { date: day }
+    );
+  };
 
   const remove = (id: string) => {
     if (!deleteArmed) {

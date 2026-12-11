@@ -25,7 +25,13 @@ import { installUsagePolicy } from '@/lib/ai/usage-policy-store';
 import { autoBackupIfDue } from '@/lib/backup/snapshot';
 import { getDb } from '@/lib/db/client';
 import { garminKeyStore } from '@/lib/garmin/key-store';
-import { registerForegroundHealthSync, syncHealthIfEnabled } from '@/lib/health/sync';
+import { emitDataChanged } from '@/lib/events/data-changed';
+import { isGarminSyncRunning, subscribeGarminSync } from '@/lib/garmin/sync';
+import {
+  registerForegroundHealthSync,
+  subscribeHealthSync,
+  syncHealthIfEnabled,
+} from '@/lib/health/sync';
 import { runMealPhotoSweep } from '@/lib/media/meal-photo-store';
 import { runPendingEstimateSweep } from '@/lib/media/pending-estimate-store';
 import { runProgressPhotoSweep } from '@/lib/media/progress-photo-store';
@@ -49,7 +55,7 @@ import {
   registerQuickLaunchRouting,
   type QuickLaunchRouting,
 } from '@/lib/log/quick-launch';
-import { runEstimateQueueDrain } from '@/lib/nutrition/estimate-queue';
+import { runEstimateQueueDrain, startQueueRetryLoop } from '@/lib/nutrition/estimate-queue';
 import { onForeground } from '@/lib/timezone/foreground';
 import { useCoachPassRunner } from '@/hooks/use-coach-pass';
 
@@ -179,6 +185,34 @@ export default function RootLayout() {
   //    which deliberately DOES ride the iCloud device backup
   //    (docs/backups-subapp.md).
   useEffect(() => {
+    // The foreground writers tell open screens to re-read (round 4, F2 —
+    // src/lib/events/data-changed.ts). Eat, Log, Data and Train listen through
+    // useLiveReload; a writer landing while one of them is open no longer
+    // leaves it showing what was there before. The estimate drain fires its
+    // own, inside runEstimateQueueDrain, so a Try again on the meal screen
+    // announces too.
+    const stopHealthAnnounce = subscribeHealthSync(() => emitDataChanged('health'));
+    // The Garmin store emits when a pass starts and when it settles; only the
+    // settle can have written anything.
+    const stopGarminAnnounce = subscribeGarminSync(() => {
+      if (!isGarminSyncRunning()) emitDataChanged('garmin');
+    });
+    // A backup writes no row a screen shows except Settings' "last backed up",
+    // but it is a foreground writer and says so like the others.
+    const backUpAndAnnounce = () => autoBackupIfDue(getDb()).then(() => emitDataChanged('backup'));
+    // The estimate queue retries while ARC is open (round 4, F3): a meal logged
+    // in a dead spot fills itself in once the signal is back, without leaving
+    // the app. Stopped in the background — a drain nobody is present for helps
+    // nobody — and started again on return.
+    let stopQueueLoop: (() => void) | null = startQueueRetryLoop(getDb());
+    const queueLoopSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        stopQueueLoop ??= startQueueRetryLoop(getDb());
+      } else {
+        stopQueueLoop?.();
+        stopQueueLoop = null;
+      }
+    });
     // The cold-start estimate drain waits for the key (2026-10-21 review): the
     // drain's model calls read the mirror hydrate() fills from the Keychain, so
     // a drain started before it resolves failed every row as no_key and the
@@ -221,7 +255,7 @@ export default function RootLayout() {
     // splash, past the first Home paint, and far inside the throttle's 24h
     // tolerance. The foreground listener below stays immediate — by then the
     // app is idle-resumed, not racing to first paint.
-    const backupTimer = setTimeout(() => void autoBackupIfDue(getDb()), 4000);
+    const backupTimer = setTimeout(() => void backUpAndAnnounce(), 4000);
     // The timezone observer, and what a zone change has to re-anchor (0060).
     //
     // Registered HERE, above the health sync, and with its own subscription
@@ -252,7 +286,7 @@ export default function RootLayout() {
     // nothing and keeps that cost from being paid twice.
     const backupSub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
-      void autoBackupIfDue(getDb());
+      void backUpAndAnnounce();
       // The timezone observer used to ride this subscription. It moved out to
       // its own, registered ABOVE the health sync (see `timezoneSub` below the
       // effect's opening), because a zone change now has to be visible to the
@@ -272,6 +306,10 @@ export default function RootLayout() {
       timezoneSub.remove();
       stopHealthSync();
       backupSub.remove();
+      queueLoopSub.remove();
+      stopQueueLoop?.();
+      stopHealthAnnounce();
+      stopGarminAnnounce();
     };
   }, []);
 

@@ -9,48 +9,40 @@ import type { DayMetric } from './remaining';
  * arithmetic behind C6's Today-grid bars (docs/spikes/nutrition-readability.md
  * §3.1), pure so it can be pinned headlessly.
  *
- * Four numbers come out and nothing else:
+ * Five numbers come out and nothing else:
  *
  *   `fillPct`  how much of the RAIL is inked — `eaten / target`, capped at 100.
  *   `met`      whether the target has been reached, which is what draws the
  *              terminator at the rail's end.
- *   `overPct`  how far PAST the rail's end the excess runs, as a percentage of
- *              the rail's own length — 0 until the target is passed, at most
- *              {@link OVERFLOW_CAP} × 100.
- *   `capped`   whether the excess is longer than the cap can draw, which is
- *              what stamps the `+` on the run.
+ *   `wrapPct`  how far the excess WRAPS back over the rail from the left, as a
+ *              percentage of the rail — 0 until the target is passed, at most
+ *              100 (one full wrap).
+ *   `excess`   how much past the target, in the metric's own unit — the figure
+ *              printed at the bar's end (`+340`).
+ *   `capped`   whether the excess is more than one wrap can draw (over 200%).
  *
- * **`met` no longer decides the fill's COLOUR** (FB2, 2026-09-21). It used to
- * turn the fill from `ink-secondary` to `pine`, a change measuring 1.01:1 — the
- * same luminance, so invisible to anyone not perceiving hue, which is why the
- * terminator was introduced to carry the state geometrically. The fill is now
- * coloured by {@link macroGrade} instead, and the terminator keeps its job: a
- * met bar reaches the mark, an unmet one does not.
+ * **`met` no longer decides the fill's COLOUR** (FB2, 2026-09-21). The fill is
+ * coloured by {@link macroGrade}, and the terminator keeps its job: a met bar
+ * reaches the mark, an unmet one does not.
  *
- * ## Over target: the run past the mark (FB3, 2026-09-21)
+ * ## Over target: the wrap (round 4, E2/E3)
  *
- * The owner, from the device: *"the blue could also go over the bar again for
- * overflow."* Until FB3 the bar STOPPED at the mark and only the number kept
- * counting, so a 2,900 on 2,400 day drew exactly what a 2,400 day drew — full.
+ * FB3 kept room BESIDE the rail for the excess, so the rail was two-thirds of
+ * the bar's width on every day. The owner's call in round 4: the bars run FULL
+ * WIDTH, and the overage **wraps back over the bar from the left** in a darker
+ * shade of the same signal colour, with the figure (`+340`) at the end.
  *
- * **The rail still means the target, and the fill still caps at it.** C6's
- * objection to running the fill past the mark was that it rescales the rail —
- * make the rail mean 125% and a bar AT target reads four-fifths full on the day
- * it is exactly right. That objection stands, so the rail is not rescaled.
- * Instead the bar keeps room BESIDE the rail — bare sheet, half the rail's
- * length — and the excess is a second, separate run drawn there, past the
- * rail's end. A day at target is a full rail and nothing beyond it; a day over
- * target is a full rail and ink past its end.
+ * **The rail still means the target, and the fill still caps at it.** A day
+ * at target is a full rail. A day at 130% is a full rail with its first 30%
+ * overdrawn in the darker shade: the same colour (the grade is the day's, not
+ * the excess's), a second layer of it. Over 200% the wrap covers the whole rail
+ * once and stops there (`capped`); the printed figure says by how much, which
+ * the bar no longer has to.
  *
- * **The cap is 150% of the rail's length** ({@link OVERFLOW_CAP} = 0.5 of it
- * past the mark). Beyond that the run stops and `capped` stamps a `+` — the
- * figure above the bar already states the exact amount, so the bar only has to
- * say *over, by this much, or by more than this*.
- *
- * Adherence-neutral still: the run says HOW FAR past the plan the day went, not
- * whether that is a fault. Whether it is lives in the fill's grade, by goal
+ * Adherence-neutral still: the wrap says HOW FAR past the plan the day went,
+ * not whether that is a fault. Whether it is lives in the grade, by goal
  * direction — protein over target is `optimal`, a gaining day's calories over
- * target can be too — so the run is never a warning colour on its own.
+ * target can be too.
  *
  * A non-positive target never reaches here — `dayFigure` already refuses one
  * (remaining.ts), because a "0 kcal" goal is not a frame of reference and
@@ -59,40 +51,50 @@ import type { DayMetric } from './remaining';
  * one: with no frame of reference there is no progress to claim.
  */
 
-/** How far past the mark the run may reach, as a fraction of the rail's own
- *  length: 0.5 draws at most 150% of the rail in all. `MacroBar` lays the room
- *  past the mark out from this same constant (flex 1 : OVERFLOW_CAP), so a run
- *  at the cap fills the room exactly and never paints outside the bar. */
-export const OVERFLOW_CAP = 0.5;
+/** The most the excess wraps, as a fraction of the rail: one full wrap. Past
+ *  it (over 200% of target) the wrap stays full and the figure carries it. */
+export const WRAP_LIMIT = 1;
 
 export type BarFigure = {
   /** 0–100 — the rail's inked fraction, as a percentage for a `style` width. */
   fillPct: number;
   /** True once `eaten` reaches `target` — the ink terminator at the rail's end. */
   met: boolean;
-  /** 0–50 — the run past the mark, as a percentage of the RAIL's length. */
-  overPct: number;
-  /** True when the excess is longer than {@link OVERFLOW_CAP} can draw. */
+  /** 0–100 — the wrap over the rail from the left, as a percentage of it. */
+  wrapPct: number;
+  /** How far past the target, in the metric's unit; 0 when not over. */
+  excess: number;
+  /** True when the excess is more than one wrap can draw (over 200%). */
   capped: boolean;
 };
 
 export function barFigure(eaten: number, target: number): BarFigure {
   if (!Number.isFinite(target) || target <= 0) {
-    return { fillPct: 0, met: false, overPct: 0, capped: false };
+    return { fillPct: 0, met: false, wrapPct: 0, excess: 0, capped: false };
   }
   // A negative or non-finite eaten figure draws nothing rather than reversing
   // the fill. Nothing upstream produces one (`sumRounded` skips NULL and adds
   // recorded values), so this is a floor, not a case.
   const value = Number.isFinite(eaten) && eaten > 0 ? eaten : 0;
-  const excess = value / target - 1;
+  const over = value / target - 1;
   return {
     fillPct: Math.min(100, (value / target) * 100),
     met: value >= target,
-    overPct: excess > 0 ? Math.min(OVERFLOW_CAP, excess) * 100 : 0,
-    // Strictly past the cap: a day at exactly 150% is drawable in full, and the
-    // `+` means "more than is drawn", not "at the edge".
-    capped: excess > OVERFLOW_CAP,
+    wrapPct: over > 0 ? Math.min(WRAP_LIMIT, over) * 100 : 0,
+    excess: over > 0 ? value - target : 0,
+    // Strictly past the limit: a day at exactly 200% is one full wrap, drawn.
+    capped: over > WRAP_LIMIT,
   };
+}
+
+/** The figure at the end of an over bar: `+340`. Rounded the way the cells
+ *  above it round (whole units), never `+0` — an excess that rounds to nothing
+ *  prints nothing. */
+export function excessLabel(excess: number): string | null {
+  const rounded = Math.round(excess);
+  if (!Number.isFinite(rounded) || rounded <= 0) return null;
+  // Grouped by hand: Hermes has no Intl, so toLocaleString cannot be trusted.
+  return `+${String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 }
 
 // --- The grade a bar is coloured by (FB2, 2026-09-21) ------------------------

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+
+import { useLiveReload } from '@/hooks/use-live-reload';
 
 import { getDb } from '@/lib/db/client';
 import { getDayStartsAt, shiftISODate, todayISODate } from '@/lib/db/date';
@@ -109,6 +110,13 @@ export type NutritionDay = {
   curves: { kcal: ExpectedCurve; protein_g: ExpectedCurve };
   /** The boundary the curves and today's meals were bucketed under. */
   dayStartsAt: string;
+  /** The day this describes (round 4, E4): the logical today, or the past day
+   *  the arrows stepped to. Echoed so a render can never draw one day's meals
+   *  under another day's heading. */
+  date: string;
+  /** The logical today as of the read: the forward bound, and the anchor of
+   *  the Kitchen and Over-time sections, which are about now, not the day. */
+  today: string;
   /** Re-read today's meals + totals — call after an in-screen save. */
   reload: () => void;
 };
@@ -192,10 +200,13 @@ function readPendingEstimateLines(
   }
 }
 
-function readToday(): Omit<NutritionDay, 'reload'> {
+function readDay(requested: string | null): Omit<NutritionDay, 'reload'> {
   const db = getDb();
-  const date = todayISODate();
-  const series = dailyIntakeSeries(db, OVER_TIME_DAYS, date);
+  const today = todayISODate();
+  // The arrows stop at today; a cursor left on a day that has since become
+  // today (or a stale one past it) reads today.
+  const date = requested !== null && requested < today ? requested : today;
+  const series = dailyIntakeSeries(db, OVER_TIME_DAYS, today);
   const kcal = series.map((p: DayIntakePoint) => p.kcal);
   const protein = series.map((p: DayIntakePoint) => p.protein_g);
   const meals = listTodayMeals(db, date);
@@ -230,7 +241,9 @@ function readToday(): Omit<NutritionDay, 'reload'> {
       protein_g: learnCurve(history, 'protein_g', date, dayStartsAt),
     },
     dayStartsAt,
-    kitchen: readKitchen(db, date),
+    date,
+    today,
+    kitchen: readKitchen(db, today),
     overTime: {
       kcal,
       protein,
@@ -242,7 +255,8 @@ function readToday(): Omit<NutritionDay, 'reload'> {
 }
 
 /**
- * The Eat tab's whole day view, backed by the on-device database.
+ * The Eat tab's whole day view, backed by the on-device database. `day` is
+ * the day the ‹ › arrows are on (round 4, E4); null follows the logical today.
  *
  * Same shape as use-log-feed: op-sqlite is synchronous, so the first read runs
  * in the `useState` initializer (no loading state), and `useFocusEffect`
@@ -258,14 +272,17 @@ function readToday(): Omit<NutritionDay, 'reload'> {
  * Cost per focus is one grouped series query plus the day reads and four
  * counts — all indexed, all synchronous, none of them a scan of `recipes`.
  */
-export function useNutrition(): NutritionDay {
-  const [state, setState] = useState(readToday);
+export function useNutrition(day: string | null = null): NutritionDay {
+  const [state, setState] = useState(() => readDay(day));
 
   const reload = useCallback(() => {
-    setState(readToday());
-  }, []);
+    setState(readDay(day));
+  }, [day]);
 
-  useFocusEffect(reload);
+  // Focus, foreground and the foreground writers (round 4, F2): a queued
+  // estimate that drains, or a Health sync, re-reads the tab while it is open.
+  // `reload` changes with the day, so stepping the arrows re-reads too.
+  useLiveReload(reload);
 
   return { ...state, reload };
 }

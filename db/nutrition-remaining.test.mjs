@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 
 import { palette } from '../src/constants/theme.ts';
-import { barFigure, macroGrade, OVERFLOW_CAP } from '../src/lib/nutrition/bar.ts';
+import { barFigure, excessLabel, macroGrade, WRAP_LIMIT } from '../src/lib/nutrition/bar.ts';
 import { kcalLevel, paceRatio, proteinLevel } from '../src/lib/home/readiness.ts';
 import {
   DAY_METRIC_LABELS,
@@ -324,55 +324,43 @@ console.log('12. barFigure: the geometry of the Today-grid bars (C6)');
       : bad(name, JSON.stringify(figure));
   }
 
-  // FB3 — the run past the mark. The fill above still caps at the rail; the
-  // excess is a second number, a share of the RAIL's length, stopped at
-  // OVERFLOW_CAP of it (150% in all), with `capped` only when there is more than
-  // the room can draw.
-  const runs = [
-    ['under target draws no run', barFigure(1620, 2400), 0, false],
-    ['on target draws no run — the mark, and nothing past it', barFigure(2400, 2400), 0, false],
-    [
-      '3 g past a 180 g target is a sliver, not nothing',
-      barFigure(183, 180),
-      (3 / 180) * 100,
-      false,
-    ],
-    [
-      '2,900 on 2,400 runs a fifth of the rail past the mark',
-      barFigure(2900, 2400),
-      (500 / 2400) * 100,
-      false,
-    ],
-    [
-      'exactly 150% fills the room and takes no +',
-      barFigure(3600, 2400),
-      OVERFLOW_CAP * 100,
-      false,
-    ],
-    [
-      'past 150% the run stops at the cap and takes the +',
-      barFigure(300, 180),
-      OVERFLOW_CAP * 100,
-      true,
-    ],
+  // Round 4 (E2/E3) — the wrap. The fill above still caps at the rail; the
+  // excess wraps back over it from the left as a share of the rail, stopped at
+  // one full wrap (WRAP_LIMIT), with `capped` only past 200%, and `excess` is
+  // the figure printed at the end.
+  const wraps = [
+    ['under target does not wrap', barFigure(1620, 2400), 0, false, 0],
+    ['on target does not wrap — the mark, and nothing over it', barFigure(2400, 2400), 0, false, 0],
+    ['3 g past a 180 g target is a sliver, not nothing', barFigure(183, 180), (3 / 180) * 100, false, 3],
+    ['2,900 on 2,400 wraps a fifth of the rail', barFigure(2900, 2400), (500 / 2400) * 100, false, 500],
+    ['exactly 200% is one full wrap and not capped', barFigure(4800, 2400), WRAP_LIMIT * 100, false, 2400],
+    ['past 200% the wrap stays full and is capped', barFigure(400, 180), WRAP_LIMIT * 100, true, 220],
   ];
-  for (const [name, figure, overPct, capped] of runs) {
-    Math.abs(figure.overPct - overPct) < 1e-9 && figure.capped === capped
-      ? ok(`${name} (${figure.overPct.toFixed(2)}% of the rail · capped ${figure.capped})`)
+  for (const [name, figure, wrapPct, capped, excess] of wraps) {
+    Math.abs(figure.wrapPct - wrapPct) < 1e-9 &&
+    figure.capped === capped &&
+    Math.abs(figure.excess - excess) < 1e-9
+      ? ok(`${name} (${figure.wrapPct.toFixed(2)}% of the rail · +${figure.excess} · capped ${figure.capped})`)
       : bad(name, JSON.stringify(figure));
   }
-  // The two halves never trade: on every over day the in-budget fill is exactly
-  // the rail, and met, whatever the run does — the excess never rescales it.
-  const overDays = [183 / 180, 2900 / 2400, 3600 / 2400, 300 / 180].map((r) => barFigure(r, 1));
-  overDays.every((f) => f.fillPct === 100 && f.met && f.overPct > 0)
-    ? ok('on every over day the fill is the full rail and the excess is drawn only past it')
-    : bad('fill/run split', JSON.stringify(overDays));
+  // The two layers never trade: on every over day the fill is the full rail,
+  // and met, whatever the wrap does — the excess never rescales it.
+  const overDays = [183 / 180, 2900 / 2400, 4800 / 2400, 400 / 180].map((r) => barFigure(r, 1));
+  overDays.every((f) => f.fillPct === 100 && f.met && f.wrapPct > 0)
+    ? ok('on every over day the fill is the full rail and the excess wraps over it')
+    : bad('fill/wrap split', JSON.stringify(overDays));
+  excessLabel(340) === '+340' &&
+  excessLabel(2400.4) === '+2,400' &&
+  excessLabel(0.3) === null &&
+  excessLabel(0) === null
+    ? ok('the figure at the end reads +340 / +2,400, and nothing when it rounds to 0')
+    : bad('excessLabel', [excessLabel(340), excessLabel(2400.4), excessLabel(0.3)].join(' '));
 
   // dayFigure already refuses a non-positive target, so a bar is never asked to
   // divide by one. The backstop draws an EMPTY bar rather than a full one: with
   // no frame of reference there is no progress to claim.
   const noFrame = [barFigure(500, 0), barFigure(500, -100), barFigure(500, Number.NaN)];
-  noFrame.every((f) => f.fillPct === 0 && f.met === false && f.overPct === 0 && !f.capped)
+  noFrame.every((f) => f.fillPct === 0 && f.met === false && f.wrapPct === 0 && !f.capped)
     ? ok('a non-positive or non-finite target draws an empty bar, never a full one or a run')
     : bad('no-frame guard', JSON.stringify(noFrame));
 
@@ -531,7 +519,7 @@ console.log('13. the bar’s colours, measured against the plate (FB2 → FB3, 2
           .padStart(2, '0')
       )
       .join('');
-  const { ink, paperDeep, paper, pine, pineOn, signal, signalInk, signalBar } = palette;
+  const { ink, paperDeep, paper, signal, signalInk, signalBar, signalWrap } = palette;
   const LEVELS = ['optimal', 'good', 'caution', 'poor'];
 
   // The device draws tailwind.config.js; this section measures its mirror in
@@ -556,9 +544,6 @@ console.log('13. the bar’s colours, measured against the plate (FB2 → FB3, 2
     ['fill · unknown on the paper', ratio(signalInk.unknown, paper), 5.97],
     ['the terminator — ink on the bare rail, where it matters', ratio(ink, paperDeep), 9.74],
     ['the rail itself on the sheet (a ground, not a mark)', ratio(paperDeep, paper), 1.42],
-    ['the run past the mark — pine on the sheet it runs over', ratio(pine, paper), 8.31],
-    ['the + — pine-on knocked out of the run', ratio(pineOn, pine), 9.52],
-    ['the run against the terminator it follows (why the gutter)', ratio(pine, ink), 1.66],
   ];
   for (const [name, value, expected] of measured) {
     Math.abs(value - expected) < 0.005
@@ -675,23 +660,34 @@ console.log('13. the bar’s colours, measured against the plate (FB2 → FB3, 2
       )
     : bad('terminator-on-fill', onFill.map((r) => r.toFixed(2)).join(' / '));
 
-  // THE RUN AND THE FILL IT FOLLOWS (FB3). Pine sits at the fills' luminance
-  // (1.28–1.29:1 against every one) and nearest `good` in colour — closer than
-  // any two fills come — so a hue change alone would not keep the two marks
-  // apart. The 2px gutter of sheet does: paper clears 4.5:1 against the run and
-  // against every fill, so both edges of the gap are crisp.
-  const runOnFill = LEVELS.map((l) => ratio(pine, signalBar[l]));
-  const closest = Math.min(...LEVELS.map((l) => deltaE(pine, signalBar[l])));
-  Math.max(...runOnFill) < 1.5 &&
-  closest < nearest &&
-  [pine, ...LEVELS.map((l) => signalBar[l])].every((c) => ratio(paper, c) >= 4.5)
-    ? ok(
-        `the run against a fill: ${Math.min(...runOnFill).toFixed(2)}–${Math.max(...runOnFill).toFixed(2)}:1, nearest ΔEok ${closest.toFixed(3)} — so a gutter of sheet, ≥ 4.5:1 against both, keeps them two marks`
+  // THE WRAP (round 4, E2): each `wrap` cut is its `bar` cut at half its sRGB
+  // channels — the same hue, darker — mirrored in tailwind.config.js, and it
+  // stands off the fill it lies on by 1.80–1.88:1.
+  const half = (hex) =>
+    '#' +
+    [1, 3, 5]
+      .map((i) =>
+        Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.5)
+          .toString(16)
+          .padStart(2, '0')
       )
-    : bad(
-        'run/fill separation',
-        `${runOnFill.map((r) => r.toFixed(2)).join(' / ')} · ${closest.toFixed(3)}`
-      );
+      .join('')
+      .toUpperCase();
+  LEVELS.every((l) => signalWrap[l] === half(signalBar[l])) &&
+  signalWrap.unknown === half(signalInk.unknown)
+    ? ok('every wrap cut is its bar cut at half its channels — the same colour, darker')
+    : bad('wrap cuts', JSON.stringify(signalWrap));
+  [...LEVELS, 'unknown'].every((l) =>
+    new RegExp(`${l}: \\{[^}]*\\bwrap: '${signalWrap[l]}'`).test(config)
+  )
+    ? ok('the wrap cuts measured here are the ones tailwind.config.js draws')
+    : bad('tailwind.config.js and src/constants/theme.ts disagree on a wrap cut');
+  const wrapOnFill = LEVELS.map((l) => ratio(signalWrap[l], signalBar[l]));
+  Math.min(...wrapOnFill) >= 1.8 && Math.max(...wrapOnFill) < 1.9
+    ? ok(
+        `the wrap on its fill: ${Math.min(...wrapOnFill).toFixed(2)}–${Math.max(...wrapOnFill).toFixed(2)}:1`
+      )
+    : bad('wrap-on-fill', wrapOnFill.map((r) => r.toFixed(2)).join(' / '));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

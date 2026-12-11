@@ -34,6 +34,10 @@ export type MealRow = {
   /** The recipe this meal was cooked from (0030) — provenance only, ON DELETE
    * SET NULL; "times cooked" derives from it. NULL for every other meal. */
   recipe_id: string | null;
+  /** Set when an offline-queued estimate landed on this meal (0072, round 4
+   *  L7): JSON `{seen, questions}`, read through src/lib/nutrition/meal-check.ts.
+   *  NULL on every ordinary meal. Optional so a hand-built row need not carry it. */
+  estimate_check?: string | null;
   created_at: Timestamp;
   updated_at: Timestamp;
 };

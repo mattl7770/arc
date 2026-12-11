@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
+import { useLiveReload } from '@/hooks/use-live-reload';
+
 import { getDb } from '@/lib/db/client';
 import { listRecentSessions, weekSummary } from '@/lib/db/repositories/exercise';
 import { getRoutine, listRoutines } from '@/lib/db/repositories/routines';
@@ -78,7 +80,9 @@ const read = () => {
 export function useTrainingHub(): TrainingHub {
   const [state, setState] = useState(read);
   const reload = useCallback(() => setState(read()), []);
-  useFocusEffect(reload);
+  // Focus, foreground and foreground writes (round 4, F2): a Health sync that
+  // lands a workout while the tab is open now shows it.
+  useLiveReload(reload);
   return { ...state, reload };
 }
 

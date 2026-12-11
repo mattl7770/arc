@@ -61,6 +61,7 @@ import {
 } from '@/lib/nutrition/review-rows';
 import { mealPhotoViews, type MealPhotoView } from '@/lib/media/meal-photo-store';
 import { confirmCaffeine } from '@/lib/nutrition/caffeine-confirm';
+import { MealCheckNote } from '@/components/nutrition/meal-check-note';
 import { enterPendingEstimateByHand, runEstimateQueueDrain } from '@/lib/nutrition/estimate-queue';
 import { pendingEstimateStatus } from '@/lib/nutrition/queue-status';
 import { deleteMealWithUndo, removeItemWithUndo } from '@/lib/nutrition/undo-offers';
@@ -1123,6 +1124,9 @@ export default function MealDetailScreen() {
           }
         />
       </View>
+
+      {/* An offline estimate that landed: seen on open, its questions here (L7). */}
+      <MealCheckNote mealId={mealId} />
 
       {nameEdit !== null ? (
         <MealNameEditor

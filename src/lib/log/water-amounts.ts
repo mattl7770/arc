@@ -27,6 +27,11 @@
  * (`resolveDisplay(water, units)`) and indexes this with it.
  */
 
+import type { Database } from '@/lib/db/database';
+import { getPreferences, getWaterButtons } from '@/lib/db/repositories/user';
+import { mostLoggedWaterAmounts } from '@/lib/db/repositories/water';
+import { metricByKey, resolveDisplay, roundForDisplay } from '@/lib/log/metrics';
+
 /** One labelled amount, in the display unit that keys it. */
 export type WaterQuickAmount = { label: string; amount: number };
 
@@ -58,3 +63,63 @@ export const WATER_QUICK_AMOUNTS: Record<'oz' | 'ml', readonly WaterQuickAmount[
  * not a duplication, and re-exporting a one-line accessor to serve it would put
  * the helper back with the same caller count it is being removed for.
  */
+
+// --- His own amounts (round 4, E1) -------------------------------------------
+
+/** The labels for amounts that are not the stock three, smallest first. */
+const RANKED_LABELS = ['Small', 'Medium', 'Large'] as const;
+
+/**
+ * The three buttons, from display amounts in order of preference (his set
+ * amounts, or his most-logged first). Pure.
+ *
+ * - Duplicates count once, and so does anything within 10% of an amount
+ *   already there (the same vessel, read in the other unit).
+ * - Fewer than three are topped up from the stock amounts, so a new install, or
+ *   one amount of history, still offers three.
+ * - Shown smallest first. The stock three keep their vessel names (Glass,
+ *   Bottle, Large); any other set reads Small, Medium, Large, because a learned
+ *   12 oz is not a "glass" ARC can vouch for.
+ */
+export function waterButtons(unit: 'oz' | 'ml', preferred: readonly number[]): WaterQuickAmount[] {
+  const stock = WATER_QUICK_AMOUNTS[unit];
+  const amounts: number[] = [];
+  for (const n of [...preferred, ...stock.map((q) => q.amount)]) {
+    if (amounts.length >= 3) break;
+    if (!Number.isFinite(n) || n <= 0) continue;
+    // Within 10% of one already there is the same vessel: a learned 16.9 oz
+    // (a 500 ml bottle read in ounces) stands in for the stock 16 rather than
+    // sitting beside it.
+    if (amounts.some((a) => Math.abs(a - n) <= a * 0.1)) continue;
+    amounts.push(n);
+  }
+  amounts.sort((a, b) => a - b);
+  const isStock = amounts.every((n, i) => n === stock[i]?.amount);
+  return amounts.map((amount, i) => ({
+    label: isStock ? stock[i]!.label : RANKED_LABELS[i]!,
+    amount,
+  }));
+}
+
+/**
+ * The buttons every water surface draws — the Log tab, the water screen and
+ * the keypad — read fresh: the Settings amounts when he has set them, else his
+ * three most-logged of the last 30 days, else 8/16/24 oz (240/500/750 ml).
+ * Converted to the display unit as printed (`roundForDisplay`), so the button
+ * reads what the row it writes will read.
+ */
+export function readWaterButtons(db: Database, today: string): WaterQuickAmount[] {
+  const units = getPreferences(db).units;
+  const unit = units.volume === 'ml' ? 'ml' : 'oz';
+  const spec = resolveDisplay(metricByKey('water')!, units);
+  let ml: number[] = [];
+  try {
+    ml = getWaterButtons(db) ?? mostLoggedWaterAmounts(db, today);
+  } catch (error) {
+    console.warn('[water] could not read the button amounts', error);
+  }
+  return waterButtons(
+    unit,
+    ml.map((v) => roundForDisplay(spec, v))
+  );
+}

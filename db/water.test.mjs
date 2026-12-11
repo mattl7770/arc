@@ -545,5 +545,52 @@ console.log('\n8. Apple Health hydration lands beside manual captures — and is
     : bad('display of the summed day', String(roundToSpec(spec, spec.fromCanonical(2000))));
 }
 
+// ---------------------------------------------------------------------------
+console.log('R4. The water buttons are his three most-logged amounts, or his own (E1)');
+{
+  const { mostLoggedWaterAmounts } = await import('../src/lib/db/repositories/water.ts');
+  const { getWaterButtons, setWaterButtons } = await import('../src/lib/db/repositories/user.ts');
+  const { readWaterButtons, waterButtons } = await import('../src/lib/log/water-amounts.ts');
+  const show = (bs) => bs.map((b) => `${b.label} ${b.amount}`).join(' · ');
+
+  const { db } = freshDb();
+  setUnitPreference(db, 'volume', 'ml');
+  show(readWaterButtons(db, TODAY)) === 'Glass 240 · Bottle 500 · Large 750'
+    ? ok('no history: the stock 240 / 500 / 750 ml, with their vessel names')
+    : bad('stock buttons', show(readWaterButtons(db, TODAY)));
+
+  // 330 ml cans, three times; 1000 ml twice; 500 four times; one odd 120.
+  for (let i = 0; i < 3; i++) logWater(db, dayBefore(i), 330);
+  for (let i = 0; i < 2; i++) logWater(db, dayBefore(i + 5), 1000);
+  for (let i = 0; i < 4; i++) logWater(db, dayBefore(i + 10), 500);
+  logWater(db, TODAY, 120);
+  // Outside the 30-day window: never counted.
+  for (let i = 0; i < 6; i++) logWater(db, dayBefore(40), 900);
+  JSON.stringify(mostLoggedWaterAmounts(db, TODAY)) === JSON.stringify([500, 330, 1000])
+    ? ok('most-logged: by count over 30 days, twice at least, manual captures only')
+    : bad('mostLogged', JSON.stringify(mostLoggedWaterAmounts(db, TODAY)));
+  show(readWaterButtons(db, TODAY)) === 'Small 330 · Medium 500 · Large 1000'
+    ? ok('the buttons are those three, smallest first, named by size')
+    : bad('learned buttons', show(readWaterButtons(db, TODAY)));
+
+  setWaterButtons(db, [200, 400, 600]);
+  JSON.stringify(getWaterButtons(db)) === '[200,400,600]' &&
+  show(readWaterButtons(db, TODAY)) === 'Small 200 · Medium 400 · Large 600'
+    ? ok('amounts set in Settings win over the learned ones')
+    : bad('set buttons', show(readWaterButtons(db, TODAY)));
+  setWaterButtons(db, null);
+  getWaterButtons(db) === null && show(readWaterButtons(db, TODAY)).startsWith('Small 330')
+    ? ok('clearing them goes back to most-logged')
+    : bad('clear buttons');
+
+  // One learned amount is topped up from stock; a near-twin of a stock vessel
+  // stands in for it rather than sitting beside it.
+  show(waterButtons('oz', [16.9])) === 'Small 8 · Medium 16.9 · Large 24' &&
+  show(waterButtons('oz', [12])) === 'Small 8 · Medium 12 · Large 16' &&
+  show(waterButtons('oz', [8, 16, 24])) === 'Glass 8 · Bottle 16 · Large 24'
+    ? ok('fewer than three are topped up from stock; within 10% is the same vessel')
+    : bad('waterButtons', [16.9, 12].map((n) => show(waterButtons('oz', [n]))).join(' | '));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

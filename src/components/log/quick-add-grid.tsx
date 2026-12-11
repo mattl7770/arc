@@ -18,7 +18,7 @@ import {
   roundForDisplay,
   type DisplaySpec,
 } from '@/lib/log/metrics';
-import { WATER_QUICK_AMOUNTS } from '@/lib/log/water-amounts';
+import { readWaterButtons, type WaterQuickAmount } from '@/lib/log/water-amounts';
 
 /**
  * Quick add — four door tiles (Supplement, Weight, Therapy, Screen time) and,
@@ -276,6 +276,9 @@ type WaterView = {
    * tap in this block depends on it.
    */
   usual: string | null;
+  /** The three vessels (round 4, E1): his Settings amounts, else his
+   *  most-logged of 30 days, else the stock 8/16/24 oz. */
+  buttons: WaterQuickAmount[];
 };
 
 /**
@@ -301,10 +304,11 @@ function readWater(): WaterView {
   const units = getPreferences(db).units;
   const spec = resolveDisplay(metricByKey('water')!, units);
   const volumeUnit = units.volume === 'ml' ? 'ml' : 'oz';
-  const learned = usualWaterAmount(db, todayISODate());
+  const today = todayISODate();
+  const learned = usualWaterAmount(db, today);
   const usual =
     learned !== null && roundForDisplay(spec, learned) > 0 ? formatFigure(spec, learned) : null;
-  return { spec, volumeUnit, usual };
+  return { spec, volumeUnit, usual, buttons: readWaterButtons(db, today) };
 }
 
 /** "+16 oz" — the caption under every vessel. */
@@ -327,7 +331,7 @@ export function QuickAddGrid({ onLogged }: { onLogged?: () => void }) {
     }, [])
   );
 
-  const { spec, volumeUnit, usual } = view;
+  const { spec, usual, buttons } = view;
 
   const log = (displayAmount: number) => {
     // The log day is resolved fresh rather than captured at mount: the Log tab
@@ -408,7 +412,7 @@ export function QuickAddGrid({ onLogged }: { onLogged?: () => void }) {
             note={usual === null ? undefined : `usually ${usual} ${spec.unit}`}
           />
           <View className="mt-2 flex-row justify-between">
-            {WATER_QUICK_AMOUNTS[volumeUnit].map((q) => (
+            {buttons.map((q) => (
               <Pressable
                 key={q.label}
                 accessibilityRole="button"

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
 import {
@@ -32,6 +32,11 @@ import {
 import { caffeineMgOf } from '@/lib/nutrition/caffeine-cutoff';
 import { confirmCaffeine } from '@/lib/nutrition/caffeine-confirm';
 import { isQueueableFailure } from '@/lib/nutrition/estimate-queue';
+import {
+  clearEstimateCheck,
+  estimateFromLogged,
+  readEstimateCheck,
+} from '@/lib/nutrition/meal-check';
 import { useEstimateQuestions } from '@/hooks/use-estimate-questions';
 import { useReviewDraft } from '@/hooks/use-review-draft';
 import { fmtAmount, fmtInt, pieceCount } from '@/lib/nutrition/format';
@@ -89,7 +94,6 @@ import type { WebSearchSummary } from '@/lib/ai/web-search';
  * phases are exclusive.
  */
 
-
 type Phase =
   | { kind: 'input' }
   | { kind: 'working' }
@@ -109,7 +113,13 @@ export default function MealReviseScreen() {
   const router = useRouter();
   // `issue` is the meal screen's one question, answered (0066, item 86): a
   // macros correction is usually read off a label, so the example says so.
-  const { id, issue } = useLocalSearchParams<{ id?: string; issue?: string }>();
+  // `check=1` (round 4, L7): the questions an offline estimate asked, answered
+  // over the meal's own items — no model call, the same chips as a review.
+  const { id, issue, check } = useLocalSearchParams<{
+    id?: string;
+    issue?: string;
+    check?: string;
+  }>();
   const mealId = typeof id === 'string' ? id : '';
 
   // Read once in the initializer (op-sqlite is synchronous). The meal cannot
@@ -160,6 +170,21 @@ export default function MealReviseScreen() {
       notice: apiKeyStore.takeWebSearchNotice(),
     });
   };
+
+  // Opened to answer what a drained estimate asked: the review is the meal as
+  // logged, with the waiting questions over it. Once, on arrival (the first
+  // focus; the ref keeps a return from a pushed screen from resetting it).
+  const checkOpened = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (check !== '1' || checkOpened.current || !meal) return;
+      checkOpened.current = true;
+      const waiting = readEstimateCheck(getDb(), mealId);
+      if (waiting === null || waiting.questions.length === 0) return;
+      toReview(estimateFromLogged(meal.name, beforeTree, waiting.questions));
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [check, meal, mealId])
+  );
 
   const run = async () => {
     if (!meal) return;
@@ -228,6 +253,8 @@ export default function MealReviseScreen() {
   const writeRevision = (items: NewMealItem[]) => {
     try {
       replaceMealItems(getDb(), mealId, items);
+      // Whatever an offline estimate asked is answered by this save (L7).
+      clearEstimateCheck(getDb(), mealId);
       router.back();
     } catch (error) {
       console.warn('[meal-revise] save failed', error);

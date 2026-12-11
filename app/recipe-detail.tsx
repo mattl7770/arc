@@ -12,7 +12,8 @@ import { selectAllOnFocus } from '@/components/ui/select-on-focus';
 import { StackHeader } from '@/components/ui/stack-header';
 import { palette } from '@/constants/theme';
 import { getDb } from '@/lib/db/client';
-import { clockFromISO, todayISODate } from '@/lib/db/date';
+import { todayISODate } from '@/lib/db/date';
+import { logDayFromParam, logTimeFor } from '@/lib/nutrition/log-day';
 import { searchFoods } from '@/lib/db/repositories/foods';
 import { addRecipeToGroceryList } from '@/lib/db/repositories/grocery';
 import {
@@ -1260,6 +1261,8 @@ function LogSheet({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  // The Eat tab's day in view (round 4, E4); absent means today.
+  const { date: dayParam } = useLocalSearchParams<{ date?: string }>();
   const [servings, setServings] = useState(1);
   const [gramsMode, setGramsMode] = useState(false);
   const [grams, setGrams] = useState('');
@@ -1283,15 +1286,17 @@ function LogSheet({
     if (!canLog) return;
     confirmCaffeine(
       scaled.filter((line) => line.state === 'counted'),
-      writeLog
+      writeLog,
+      // A meal on a past day saves without asking (round 4, E4).
+      { date: logDayFromParam(dayParam, todayISODate()) }
     );
   };
 
   const writeLog = () => {
-    const now = new Date();
+    const day = logDayFromParam(dayParam, todayISODate());
     const result = logRecipe(getDb(), recipe.id, portion, {
-      date: todayISODate(),
-      time: clockFromISO(now.toISOString()),
+      date: day,
+      time: logTimeFor(day, todayISODate(), new Date()),
     });
     // null = nothing loggable (no lines, or all negligible) — a silent
     // back-navigation here would fake a success the day's record never saw.

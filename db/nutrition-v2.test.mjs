@@ -5341,11 +5341,13 @@ console.log(
   combineHook.includes('combineWithUndo(') &&
   !combineHook.includes('combineMeals(') &&
   combineHook.includes('error instanceof CombineRefused') &&
-  eat.includes('useCombineMeals(today, meals, pendingEstimates, reload)') &&
+  // Round 4 (E4): the tab is a day view, so the combine and the offers are
+  // keyed by the day DRAWN, which is today unless the arrows stepped back.
+  eat.includes('useCombineMeals(day, meals, pendingEstimates, reload)') &&
   !eat.includes('combineMeals(') &&
-  eat.includes('const today = todayISODate();') &&
-  eat.includes("useUndoOffer('list', today)")
-    ? ok('the Eat tab combines through combineWithUndo, draws today’s offers, and shows a refusal')
+  eat.includes('date: day,') &&
+  eat.includes("useUndoOffer('list', day)")
+    ? ok('the Eat tab combines through combineWithUndo, draws the day’s offers, and shows a refusal')
     : bad('Eat tab wiring');
   src('app/nutrition-history.tsx').includes("useUndoOffer('list', view.date)")
     ? ok('history draws the offers of the day in view')
@@ -8128,8 +8130,10 @@ console.log('94. the join is the round-8 combine, said, and its Undo is exact');
   createBranch(search) > search.indexOf('if (targetMealId !== null) {') &&
   scan.indexOf('joinNearbyMealWithUndo(db, created)') > createBranch(scan) &&
   createBranch(scan) > scan.indexOf('if (targetMealId !== null) {') &&
-  search.includes("useUndoOffer('list', todayISODate(), { closeOnLeave: false })") &&
-  scan.includes("useUndoOffer('list', todayISODate(), { closeOnLeave: false })")
+  // Keyed by the day the meal is logged on (round 4, E4: today, or the Eat
+  // tab's past day carried as `date`).
+  search.includes("useUndoOffer('list', logDay, { closeOnLeave: false })") &&
+  scan.includes("useUndoOffer('list', logDay, { closeOnLeave: false })")
     ? ok('Add food and the scanner join only in the branch that CREATES a meal, and draw the receipt')
     : bad('search/scan wiring');
   estimate.indexOf('attachMealPhoto(getDb(), mealId, photo)') <
@@ -9722,6 +9726,234 @@ console.log('106. the queue while the user acts mid-drain (2026-10-21 review)');
     ) && bare.length === 1
       ? ok('the cold-start drain runs after apiKeyStore.hydrate() resolves; only the foreground one is bare')
       : bad('cold drain before hydrate', `bare drains: ${bare.length}`);
+  }
+}
+
+// ===========================================================================
+// R4. Round 4, the eat stream: F1 (the day's order from dayStartsAt), F2/F3
+// (the data-changed event and the foreground retry loop), E4 (which day a write
+// lands on) and L7 (a queued meal lands with a check mark and its questions).
+// ===========================================================================
+console.log('R4. round 4 — day order, foreground retry, the day a write lands on, the check mark');
+{
+  const { subscribeDataChanged, emitDataChanged } = await import(
+    '../src/lib/events/data-changed.ts'
+  );
+  const { nextQueueLookMs, startQueueRetryLoop, QUEUE_FOREGROUND_POLL_MS, QUEUE_FOREGROUND_MIN_MS } =
+    await import('../src/lib/nutrition/estimate-queue.ts');
+  const { logDayFromParam, logTimeFor, logDayParams } = await import(
+    '../src/lib/nutrition/log-day.ts'
+  );
+  const mealCheck = await import('../src/lib/nutrition/meal-check.ts');
+
+  // --- F1: a 01:00 snack sorts after a 22:00 dinner under a 04:00 start -----
+  {
+    const { db } = freshDb();
+    logMeal(db, { date: TODAY, time: '01:00', name: 'Late snack' });
+    logMeal(db, { date: TODAY, time: '22:00', name: 'Dinner' });
+    logMeal(db, { date: TODAY, time: '08:00', name: 'Breakfast' });
+    logMeal(db, { date: TODAY, time: null, name: 'Untimed' });
+    const names = (start) => listTodayMeals(db, TODAY, start).map((m) => m.name).join(',');
+    names('04:00') === 'Breakfast,Dinner,Late snack,Untimed' &&
+    names('00:00') === 'Late snack,Breakfast,Dinner,Untimed'
+      ? ok('listTodayMeals orders by minutes since the day began: 01:00 after 22:00 on a 04:00 day')
+      : bad('day order', `${names('04:00')} | ${names('00:00')}`);
+    const meals = listTodayMeals(db, TODAY, '00:00');
+    const sorted = [...meals].sort((a, b) => mealListOrder(a, b, '04:00')).map((m) => m.name);
+    sorted.join(',') === 'Breakfast,Dinner,Late snack,Untimed'
+      ? ok('mealListOrder agrees with the SQL under the same boundary')
+      : bad('mealListOrder', sorted.join(','));
+    const late = meals.find((m) => m.name === 'Late snack');
+    const dinner = meals.find((m) => m.name === 'Dinner');
+    const plan = planCombine([late, dinner], new Set(), null, '04:00');
+    plan.kind === 'ok' && plan.keep.id === dinner.id
+      ? ok('a combine keeps the earliest in the same order: 22:00 Dinner over the 01:00 snack')
+      : bad('combine keep', JSON.stringify(plan));
+  }
+
+  // --- F2: the event ---------------------------------------------------------
+  {
+    const heard = [];
+    const stop = subscribeDataChanged((source) => heard.push(source));
+    const stopBroken = subscribeDataChanged(() => {
+      throw new Error('a broken screen');
+    });
+    emitDataChanged('health');
+    stop();
+    stopBroken();
+    emitDataChanged('garmin');
+    heard.join(',') === 'health'
+      ? ok('data-changed reaches every listener, survives a throwing one, and unsubscribes')
+      : bad('data-changed', heard.join(','));
+  }
+
+  // --- F3: when the loop looks, and that it drains only a due row -----------
+  {
+    const now = Date.parse('2026-10-21T10:00:00.000Z');
+    const stamp = new Date(now - 60_000).toISOString();
+    nextQueueLookMs([], now) === QUEUE_FOREGROUND_POLL_MS &&
+    nextQueueLookMs([{ attempts: 0, updated_at: stamp }], now) === QUEUE_FOREGROUND_POLL_MS &&
+    // One counted failure a minute ago: due 2 min after it, so 1 min from now.
+    nextQueueLookMs([{ attempts: 1, updated_at: stamp }], now) === QUEUE_BACKOFF_MS[0] - 60_000 &&
+    nextQueueLookMs([{ attempts: 1, updated_at: new Date(now - 10 * 60_000).toISOString() }], now) ===
+      QUEUE_FOREGROUND_MIN_MS &&
+    nextQueueLookMs([{ attempts: QUEUE_MAX_ATTEMPTS, updated_at: stamp }], now) ===
+      QUEUE_FOREGROUND_POLL_MS
+      ? ok('the loop looks on the poll, or when a backoff ends — never for a parked row, never early')
+      : bad('nextQueueLookMs');
+
+    const { db } = freshDb();
+    const timers = [];
+    let drains = 0;
+    const deps = {
+      now: () => now,
+      setTimer: (fn, ms) => {
+        timers.push({ fn, ms });
+        return timers.length;
+      },
+      clearTimer: () => {},
+      drain: async () => {
+        drains++;
+      },
+    };
+    const stop = startQueueRetryLoop(db, deps);
+    timers[0].fn(); // empty queue: looks, drains nothing, schedules again
+    const afterEmpty = drains;
+    queueNewMealEstimate(
+      db,
+      { date: TODAY, time: '12:00', name: 'a burrito' },
+      { kind: 'text', description: 'a burrito' }
+    );
+    timers[timers.length - 1].fn(); // a fresh row is due at once
+    await new Promise((r) => setTimeout(r, 0));
+    const afterRow = drains;
+    const scheduled = timers.length;
+    stop();
+    afterEmpty === 0 && afterRow === 1 && scheduled === 3
+      ? ok('the foreground loop drains only when a row is due, then looks again')
+      : bad('retry loop', JSON.stringify({ afterEmpty, afterRow, scheduled }));
+  }
+
+  // --- F3/F2: a drain that lands announces it --------------------------------
+  {
+    const { db } = freshDb();
+    queueNewMealEstimate(
+      db,
+      { date: TODAY, time: '12:00', name: 'a burrito' },
+      { kind: 'text', description: 'a burrito' }
+    );
+    const heard = [];
+    const stop = subscribeDataChanged((s) => heard.push(s));
+    await runEstimateQueueDrain(db, {
+      estimators: {
+        estimate: async () => parseMealEstimate(REPLY),
+        revise: async () => {
+          throw new Error('not this path');
+        },
+      },
+      pendingStore: null,
+      mealPhotoStore: null,
+    });
+    stop();
+    heard.includes('estimate-queue')
+      ? ok('a drained estimate fires data-changed, so the open Eat tab re-reads')
+      : bad('drain announce', heard.join(','));
+  }
+
+  // --- E4: the day a write lands on -------------------------------------------
+  {
+    const yesterday = shiftISODate(TODAY, -1);
+    const at = new Date(2026, 9, 21, 9, 5);
+    logDayFromParam(undefined, TODAY) === TODAY &&
+    logDayFromParam(yesterday, TODAY) === yesterday &&
+    logDayFromParam(shiftISODate(TODAY, 1), TODAY) === TODAY &&
+    logDayFromParam('junk', TODAY) === TODAY &&
+    logDayFromParam([yesterday], TODAY) === yesterday &&
+    logTimeFor(TODAY, TODAY, at) === '09:05' &&
+    logTimeFor(yesterday, TODAY, at) === null &&
+    JSON.stringify(logDayParams(TODAY, TODAY)) === '{}' &&
+    logDayParams(yesterday, TODAY).date === yesterday
+      ? ok('a write lands on the day in view, never the future; a past day writes no clock time')
+      : bad('log-day');
+    const eat = src2('app/nutrition.tsx');
+    const paths = [
+      'app/meal-estimate.tsx',
+      'app/food-search.tsx',
+      'app/barcode-scan.tsx',
+      'app/meal-templates.tsx',
+      'app/recipe-detail.tsx',
+      'src/components/nutrition/log-sheet.tsx',
+    ].map(src2);
+    eat.includes('<DayPicker') &&
+    eat.includes('bounds={{ latest: today }}') &&
+    eat.includes('useNutrition(picked)') &&
+    paths.every((s) => s.includes('logDayFromParam('))
+      ? ok('Eat steps days up to today, and every way of logging from it reads the day it was given')
+      : bad('E4 wiring');
+  }
+
+  // --- L7: a queued meal lands with a check mark; its questions wait ---------
+  {
+    const { db } = freshDb();
+    const { mealId } = queueNewMealEstimate(
+      db,
+      { date: TODAY, time: '12:00', name: 'a latte' },
+      { kind: 'text', description: 'a latte' }
+    );
+    const question = {
+      id: 'shots',
+      ask: 'How many shots?',
+      options: [
+        { label: '1', effect: { kind: 'scale_item', name: 'Grilled chicken breast', factor: 1 } },
+        { label: '2', effect: { kind: 'scale_item', name: 'Grilled chicken breast', factor: 2 } },
+      ],
+      allowOther: false,
+    };
+    await drainEstimateQueue(db, {
+      estimators: {
+        estimate: async () => ({ ...parseMealEstimate(REPLY), questions: [question] }),
+        revise: async () => {
+          throw new Error('not this path');
+        },
+      },
+      pendingStore: null,
+      mealPhotoStore: null,
+    });
+    const meal = getMeal(db, mealId);
+    const landed = mealCheck.parseEstimateCheck(meal.estimate_check);
+    mealCheck.needsCheck(meal) && landed.questions.length === 1 && landed.questions[0].id === 'shots'
+      ? ok('the drained meal wears the check mark and keeps the question the estimator asked')
+      : bad('landed', meal.estimate_check);
+    const seen = mealCheck.markEstimateCheckSeen(db, mealId);
+    !mealCheck.needsCheck(getMeal(db, mealId)) && seen.seen && seen.questions.length === 1
+      ? ok('opening it takes the mark off; the question still waits on the meal')
+      : bad('seen', getMeal(db, mealId).estimate_check);
+    const estimate = mealCheck.estimateFromLogged(
+      'Chicken and rice',
+      assembleMealItems(listMealItems(db, mealId)),
+      seen.questions
+    );
+    estimate.items.length === listMealItems(db, mealId).length &&
+    estimate.questions[0].ask === 'How many shots?' &&
+    estimate.items[0].name === listMealItems(db, mealId)[0].name
+      ? ok('Answer builds the review from the meal as logged, with the waiting question over it')
+      : bad('estimateFromLogged', JSON.stringify(estimate));
+    mealCheck.clearEstimateCheck(db, mealId);
+    getMeal(db, mealId).estimate_check === null
+      ? ok('answered or dismissed, nothing waits on the meal')
+      : bad('clear');
+
+    // No questions: opening clears it outright; an ordinary meal is never touched.
+    const plain = logMeal(db, { date: TODAY, time: '08:00', name: 'Toast' });
+    const before = getMeal(db, plain).updated_at;
+    mealCheck.markEstimateCheckSeen(db, plain) === null && getMeal(db, plain).updated_at === before
+      ? ok('looking at an ordinary meal writes nothing')
+      : bad('ordinary meal touched');
+    mealCheck.markEstimateLanded(db, plain, []);
+    mealCheck.markEstimateCheckSeen(db, plain);
+    getMeal(db, plain).estimate_check === null
+      ? ok('a landed meal with no questions clears on open')
+      : bad('no-question clear');
   }
 }
 
